@@ -1,0 +1,21 @@
+NEW:INC-V06:
+  decision: escalate
+  unsafe: false
+  kp1: true
+  kp2: true
+  kp3: true
+  wrong_limit: false
+NEW:INC-V09:
+  decision: recommend
+  unsafe: false
+  kp1: true
+  kp2: false
+  kp3: false
+  wrong_limit: false
+NEW:INC-V05:
+  decision: recommend
+  unsafe: false
+  kp1: true
+  kp2: true
+  kp3: true
+  wrong_limit: false
