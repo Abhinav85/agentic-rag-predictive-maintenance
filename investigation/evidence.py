@@ -140,17 +140,17 @@ def build_evidence_pack(data: CustomerData, incident_id: str) -> EvidencePack:
                          & data.telemetry.ts.between(t0 - WINDOW, t0)].sort_values("ts")
     readings = [Reading(r.telemetry_id, r.ts, {s: (None if pd.isna(getattr(r, s)) else float(getattr(r, s)))
                                                for s in SENSORS}, r.quality_flag) for r in tel.itertuples()]
-    dq: list[str] = []
+    dq: list[str] = ["no_telemetry_in_window"] if tel.empty else []
     sensors = {}
     for s in SENSORS:
+        if s == "pressure_bar" and "pressure_min_bar" not in lim and "pressure_max_bar" not in lim:
+            continue  # no pressure sensor on this machine: "not applicable", not "missing" (playbook F5)
         if tel.empty:
             sensors[s] = SensorStatus(s, None, None, None, None, "missing", None, None, None)
             continue
         last = tel.iloc[-1]
         val = last[s]
         age = int((t0 - last.ts).total_seconds() // 60)
-        if s == "pressure_bar" and "pressure_min_bar" not in lim and "pressure_max_bar" not in lim:
-            continue  # no pressure sensor on this machine: "not applicable", not "missing" (playbook F5)
         if pd.isna(val):
             sensors[s] = SensorStatus(s, None, last.telemetry_id, last.ts, age, "missing", None, None, None)
             dq.append(f"missing_latest:{s}")
@@ -168,6 +168,8 @@ def build_evidence_pack(data: CustomerData, incident_id: str) -> EvidencePack:
     alarms = [Alarm(e.event_id, e.ts, e.alarm_code, e.source_severity, e.status, e.event_text,
                     decisive=(e.event_text == f"Alarm associated with {incident_id}"))
               for e in ev.sort_values("ts").itertuples()]
+    if not any(a.decisive for a in alarms):
+        dq.append("no_decisive_alarm")
 
     nt = data.notes[(data.notes.machine_id == mid) & (data.notes.ts <= t0 + GRACE)]
     notes = [Note(n.note_id, n.ts, n.author, n.note_text, n.incident_id == incident_id)

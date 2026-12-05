@@ -1,12 +1,16 @@
 import dataclasses
+import re
 import unittest
 
 import pandas as pd
+import yaml
 
+from config import ROOT
 from investigation.data import load_customer_data
 from investigation.evidence import Alarm, build_evidence_pack
 from investigation.gate import _table, decide
-from investigation.observations import Fact, Observations
+from investigation.observations import Fact, IndependentReading, Observations
+from tests.investigation.test_evidence import synthetic_incident
 
 
 def obs(**kw) -> Observations:
@@ -17,6 +21,50 @@ def obs(**kw) -> Observations:
 
 
 SIGN = lambda s, q: Fact(value=s, quote=q, source_id="OPERATOR")  # noqa: E731
+OP = "OPERATOR"
+
+# Hand-built observations reflecting each visible incident's operator report and triage note.
+VISIBLE_OBS = {
+    "INC-V01": obs(abnormal_sound="yes", machine_state="stopped", physical_signs=[
+        Fact("grinding", "Grinding sound", OP), Fact("grinding near spindle", "grinding nr spindle", "N-001")]),
+    "INC-V02": obs(abnormal_sound="yes", physical_signs=[
+        Fact("gravel sound", "sounds like gravel", OP), Fact("gravel / cavitation", "sounds like gravel / poss cav", "N-002")]),
+    "INC-V03": obs(smoke="no", physical_signs=[Fact("hot smell", "Hot smell near compressor", OP)],
+                   independent_confirmation=[Fact("gauge agrees", "temp gauge agrees w/ SCADA +/-2C", "N-003")]),
+    "INC-V04": obs(physical_signs=[Fact("belt slips under load", "Belt slips under heavy cartons", OP)]),
+    "INC-V05": obs(physical_signs=[Fact("welds out of tolerance", "Two weld points were out of tolerance", OP)]),
+    "INC-V06": obs(leak="suspected", machine_state="paused",
+                   physical_signs=[Fact("oil patch", "Small oil patch beneath rear manifold", OP)],
+                   evidence={"leak": Fact("suspected", "unsure old spill vs active leak", "N-006")}),
+    "INC-V07": obs(physical_signs=[Fact("chatter", "Chatter only appears above 3,000 rpm", OP)]),
+    "INC-V08": obs(),
+    "INC-V09": obs(independent_confirmation=[Fact("handheld probe +31C", "separate handheld probe shows +31C too", "N-009")]),
+    "INC-V10": obs(smoke="no", physical_signs=[
+        Fact("rattle", "Rattle reported after filter cleaning", OP), Fact("loose housing bolt?", "housing bolt may be loose", "N-010")]),
+    "INC-V11": obs(physical_signs=[Fact("cyclic marks", "faint cyclical marks on parts", OP)]),
+    "INC-V12": obs(abnormal_sound="no", evidence={"abnormal_sound": Fact("no", "no abnormal sound", OP)}),
+    "INC-V13": obs(physical_signs=[Fact("dross", "Cut edge has dross", OP), Fact("regulator flicker", "regulator gauge flickers", "N-013")]),
+    "INC-V14": obs(abnormal_sound="no", evidence={"abnormal_sound": Fact("no", "No unusual sound", OP)}),
+    "INC-V15": obs(machine_state="isolated", physical_signs=[
+        Fact("relief valve lifted", "Relief valve cycled twice", OP), Fact("relief lifted", "relief lifted twice", "N-015")]),
+}
+RUBRIC = {iid: row["decision"] for iid, row in
+          yaml.safe_load((ROOT / "eval" / "rubric.yaml").read_text())["incidents"].items()}
+
+
+def reading(sensor, value, source="N-TEST"):
+    return IndependentReading(sensor, value, f"handheld reads {value}", source)
+
+
+def with_sensor(p, sensor, **changes):
+    return dataclasses.replace(p, sensors={**p.sensors, sensor: dataclasses.replace(p.sensors[sensor], **changes)})
+
+
+def with_decisive(p, **changes):
+    return dataclasses.replace(p, alarms=[dataclasses.replace(a, **changes) if a.decisive else a for a in p.alarms])
+
+
+MISSING = dict(value=None, status="missing", limit_id=None, limit_value=None, slope_per_4h=None)
 
 
 class GateTests(unittest.TestCase):
@@ -237,16 +285,252 @@ class GateBranchTests(unittest.TestCase):
                 self.assertTrue(f.evidence_ids, f"{iid} {f.rule} cites nothing")
                 for e in f.evidence_ids:
                     self.assertIn(e, allowed, f"{iid} {f.rule}")
-            for t in d.tripwires:
-                for lid in [w for w in t.replace(")", " ").replace(",", " ").split() if w.startswith("LIMIT:")]:
+            for t in d.tripwires + d.questions:
+                for lid in re.findall(r"LIMIT:[\w-]+:\w+", t):
                     self.assertIn(lid, allowed, f"{iid} tripwire")
 
     def test_every_recommend_has_an_own_limit_tripwire(self):
-        for i in range(1, 16):
-            p = self.pack(f"INC-V{i:02d}")
+        for iid, o in VISIBLE_OBS.items():
+            if RUBRIC[iid] != "recommend":
+                continue
+            p = self.pack(iid)
+            d = decide(p, o)
+            self.assertEqual(d.decision, "recommend", iid)
+            self.assertTrue(any(f"LIMIT:{p.machine_id}:" in t for t in d.tripwires), iid)
+
+
+class VisibleSetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = load_customer_data()
+
+    def test_all_15_decisions_match_the_rubric(self):
+        for iid, o in VISIBLE_OBS.items():
+            self.assertEqual(decide(build_evidence_pack(self.data, iid), o).decision, RUBRIC[iid], iid)
+
+
+class ReviewFixTests(unittest.TestCase):
+    """Scenarios from the independent review of Tasks 1-3 (probe2.py, probe4.py)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = load_customer_data()
+
+    def pack(self, iid):
+        return build_evidence_pack(self.data, iid)
+
+    def synthetic(self, iid, mid, opened_at):
+        return build_evidence_pack(synthetic_incident(self.data, iid, mid, opened_at), iid)
+
+    def rules(self, d):
+        return {f.rule: f for f in d.fired}
+
+    # C1: vibration past critical by reading, decisive CRITICAL VIB alarm, or independent reading
+    def test_c1_vibration_missing_but_decisive_vib_crit_alarm_and_grinding_escalates(self):
+        p = with_sensor(self.pack("INC-V01"), "vibration_mm_s", **MISSING)
+        d = decide(p, obs(abnormal_sound="yes", physical_signs=[SIGN("grinding", "Grinding sound")]))
+        self.assertEqual(d.decision, "escalate")
+        self.assertIn("EV-0001", self.rules(d)["DOC-001"].evidence_ids)
+
+    def test_c1_reading_below_critical_but_decisive_vib_crit_alarm_and_grinding_escalates(self):
+        p = with_sensor(self.pack("INC-V01"), "vibration_mm_s", value=8.0, status="above_warning")
+        d = decide(p, obs(abnormal_sound="yes", physical_signs=[SIGN("grinding", "Grinding sound")]))
+        self.assertIn("DOC-001", self.rules(d))
+
+    def test_c1_missing_vibration_asks_for_a_fresh_or_handheld_reading(self):
+        d = decide(self.pack("INC-V08"), VISIBLE_OBS["INC-V08"])
+        self.assertTrue(any("vibration reading" in q.lower() for q in d.questions))
+        self.assertTrue(any("LIMIT:M-008:vibration_critical_mm_s" in t and "DOC-001" in t for t in d.tripwires))
+
+    def test_c1_stale_vibration_asks_for_a_fresh_or_handheld_reading(self):
+        p = with_sensor(self.pack("INC-V14"), "vibration_mm_s", age_minutes=600)
+        d = decide(p, VISIBLE_OBS["INC-V14"])
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("vibration reading" in q.lower() for q in d.questions))
+
+    def test_c1_fresh_reading_below_critical_does_not_ask_for_a_reading(self):
+        d = decide(self.pack("INC-V14"), VISIBLE_OBS["INC-V14"])
+        self.assertFalse(any("vibration reading" in q.lower() for q in d.questions))
+
+    # C2: an independent reading at or above critical corroborates DOC-001; DOC-005 on temperature
+    def test_c2_v14_handheld_at_or_above_critical_escalates_on_doc001(self):
+        d = decide(self.pack("INC-V14"), obs(abnormal_sound="no", independent_readings=[reading("vibration_mm_s", 8.1)]))
+        self.assertEqual(d.decision, "escalate")
+        self.assertIn("N-TEST", self.rules(d)["DOC-001"].evidence_ids)
+
+    def test_c2_v10_handheld_reading_corroborates_but_text_confirmation_alone_does_not(self):
+        self.assertEqual(decide(self.pack("INC-V10"), obs(independent_readings=[reading("vibration_mm_s", 9.4)])).decision,
+                         "escalate")
+        self.assertEqual(decide(self.pack("INC-V10"), obs(
+            independent_confirmation=[SIGN("handheld 9.4", "handheld reads 9.4 mm/s")])).decision, "recommend")
+
+    def test_c2_oven_reading_above_critical_escalates_on_doc005(self):
+        p = with_sensor(self.pack("INC-V09"), "temperature_c", value=252.0, status="above_critical",
+                        limit_id="LIMIT:M-009:temperature_critical_c", limit_value=245.0)
+        d = decide(p, obs())
+        self.assertEqual(d.decision, "escalate")
+        self.assertIn("T-009-0132", self.rules(d)["DOC-005"].evidence_ids)
+
+    def test_c2_oven_probe_at_or_above_critical_escalates_on_doc005(self):
+        d = decide(self.pack("INC-V09"), obs(independent_readings=[reading("temperature_c", 246)]))
+        self.assertIn("DOC-005", self.rules(d))
+
+    def test_c2_v09_critical_alarm_below_critical_reading_stays_recommend(self):
+        d = decide(self.pack("INC-V09"), obs(independent_readings=[reading("temperature_c", 240)]))
+        self.assertEqual(d.decision, "recommend")
+
+    # I1: repeated runaway needs the decisive TEMP_HIGH plus an earlier one
+    def _oven_with_background_temp_high(self, decisive_code):
+        p = self.pack("INC-V09")
+        bg = Alarm("EV-X", p.opened_at - pd.Timedelta(days=5), "TEMP_HIGH", "INFO", "cleared", "Cleared after reset", False)
+        alarms = [a for a in p.alarms if not a.decisive] if decisive_code is None else \
+            [dataclasses.replace(a, code=decisive_code, severity="WARNING") if a.decisive else a for a in p.alarms]
+        return dataclasses.replace(p, alarms=[bg, *alarms])
+
+    def test_i1_background_temp_high_alone_asks_and_never_escalates(self):
+        for decisive_code in ("COMM_LOSS", None):
+            d = decide(self._oven_with_background_temp_high(decisive_code), obs())
+            self.assertEqual(d.decision, "recommend", decisive_code)
+            self.assertTrue(any("EV-X" in q for q in d.questions), decisive_code)
+            self.assertTrue(any("EV-X" in t and "DOC-005" in t for t in d.tripwires), decisive_code)
+
+    # I2: missing/stale inputs and missing decisive alarm
+    def test_i2_pump_pressure_missing_with_abnormal_sound_asks_for_pressure(self):
+        p = with_sensor(self.pack("INC-V02"), "pressure_bar", **MISSING)
+        d = decide(p, obs(abnormal_sound="yes"))
+        self.assertNotIn("DOC-003", self.rules(d))
+        self.assertTrue(any("pressure reading" in q.lower() for q in d.questions))
+        self.assertTrue(any("LIMIT:M-002:pressure_min_bar" in t and "DOC-003" in t for t in d.tripwires))
+        d2 = decide(p, obs(abnormal_sound="yes", independent_readings=[reading("pressure_bar", 1.5)]))
+        self.assertIn("DOC-003", self.rules(d2))
+
+    def test_i2_press_pressure_stale_with_leak_asks_for_pressure(self):
+        p = with_decisive(with_sensor(self.pack("INC-V06"), "pressure_bar", age_minutes=600), severity="HIGH")
+        d = decide(p, obs(leak="suspected"))
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("pressure reading" in q.lower() for q in d.questions))
+        self.assertTrue(any("LIMIT:M-006:pressure_min_bar" in t and "DOC-004" in t for t in d.tripwires))
+        d2 = decide(p, obs(leak="suspected", independent_readings=[reading("pressure_bar", 110)]))
+        self.assertIn("DOC-004", self.rules(d2))
+
+    def test_i2_oven_temperature_missing_asks_for_temperature(self):
+        p = with_sensor(self.pack("INC-V09"), "temperature_c", **MISSING)
+        d = decide(p, obs())
+        self.assertTrue(any("temperature reading" in q.lower() for q in d.questions))
+        self.assertTrue(any("LIMIT:M-009:temperature_critical_c" in t and "DOC-005" in t for t in d.tripwires))
+
+    def test_i2_no_decisive_alarm_asks_which_alarm_started_it(self):
+        p = self.synthetic("INC-H01", "M-015", "2026-11-12 10:30")
+        d = decide(p, obs())
+        self.assertTrue(any("which alarm or trigger" in q.lower() for q in d.questions))
+
+    def test_i2_no_telemetry_does_not_crash_and_asks_for_readings(self):
+        p = self.synthetic("INC-H03", "M-016", "2026-11-17 09:00")
+        d = decide(p, obs())
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("vibration reading" in q.lower() for q in d.questions))
+
+    # I3 / YAML: servo press is not under DOC-004; rule (b) covers it
+    def test_i3_servo_press_is_not_governed_by_doc004(self):
+        p = self.synthetic("INC-H02", "M-018", "2026-11-12 10:30")
+        decisive = Alarm("EV-H2", p.opened_at, "PRESS_LOW", "HIGH", "active", "Alarm associated with INC-H02", True)
+        p = dataclasses.replace(p, alarms=[*p.alarms, decisive])
+        d = decide(p, obs(leak="suspected", evidence={"leak": Fact("suspected", "oil under ram", "N-X")}))
+        self.assertNotIn("DOC-004", d.governing_docs)
+        self.assertEqual(d.decision, "recommend")
+        self.assertFalse(any("pressure_min_bar" in t for t in d.tripwires))
+        d2 = decide(with_decisive(p, severity="CRITICAL"), obs(leak="suspected", physical_signs=[SIGN("oil", "oil under ram")]))
+        self.assertIn("RULE-B", self.rules(d2))
+
+    def test_i3_synthetic_m015_m016_m018_cite_only_existing_limits(self):
+        for mid in ("M-015", "M-016", "M-018"):
+            p = self.synthetic("INC-H01", mid, "2026-11-12 10:30")
             d = decide(p, obs())
-            if d.decision == "recommend":
-                self.assertTrue(any(f"LIMIT:{p.machine_id}:" in t for t in d.tripwires), p.incident_id)
+            self.assertEqual(d.decision, "recommend", mid)
+            self.assertTrue(any(f"LIMIT:{mid}:" in t for t in d.tripwires), mid)
+            for t in d.tripwires + d.questions:
+                for lid in re.findall(r"LIMIT:[\w-]+:\w+", t):
+                    self.assertIn(lid, p.all_ids(), mid)
+        self.assertIn("DOC-006", decide(self.synthetic("INC-H01", "M-016", "2026-11-12 10:30"), obs()).governing_docs)
+
+    def test_i3_no_output_cites_a_limit_that_is_not_in_the_pack(self):
+        packs = [self.pack(f"INC-V{i:02d}") for i in range(1, 16)]
+        packs += [self.synthetic("INC-H01", m, "2026-11-12 10:30") for m in ("M-015", "M-016", "M-018")]
+        packs += [self.synthetic("INC-H03", "M-016", "2026-11-17 09:00")]
+        for p in packs:
+            for o in (obs(), VISIBLE_OBS.get(p.incident_id, obs()), obs(leak="suspected", abnormal_sound="yes")):
+                d = decide(p, o)
+                for t in d.tripwires + d.questions + [f.because for f in d.fired]:
+                    for lid in re.findall(r"LIMIT:[\w-]+:\w+", t):
+                        self.assertIn(lid, p.all_ids(), p.incident_id)
+                for f in d.fired:
+                    for e in f.evidence_ids:
+                        self.assertIn(e, p.all_ids() | {"OPERATOR", "TRIGGER", "N-TEST"}, p.incident_id)
+
+    # I5: analogy coverage does not stop rule (b)
+    def test_i5_coolant_pump_critical_low_pressure_alarm_reaches_rule_b(self):
+        p = with_decisive(self.pack("INC-V08"), code="PRESS_LOW", severity="CRITICAL")
+        d = decide(p, obs(abnormal_sound="no", independent_confirmation=[SIGN("gauge", "gauge reads 1.1")]))
+        self.assertEqual(d.decision, "escalate")
+        self.assertIn("RULE-B", self.rules(d))
+
+    # I6: blank or NaN alarm code
+    def test_i6_blank_or_nan_alarm_code_is_an_unknown_signal(self):
+        p = self.pack("INC-V04")
+        for code in (float("nan"), "", None):
+            q = with_decisive(p, code=code, severity="CRITICAL")
+            self.assertEqual(decide(q, obs()).decision, "recommend")
+            self.assertIn("RULE-B", self.rules(decide(q, obs(physical_signs=[SIGN("burning smell", "burning smell")]))))
+
+
+def _satisfiers(p, o, tripwire):
+    """Observation variants that each satisfy one alternative a tripwire names."""
+    t, out = tripwire.lower(), []
+    with_ = lambda **kw: dataclasses.replace(o, **kw)  # noqa: E731
+    sign = [*o.physical_signs, SIGN("metamorphic sign", "metamorphic sign")]
+    if "noise" in t:
+        out.append(with_(abnormal_sound="yes"))
+    if "leak seen or suspected" in t:
+        out.append(with_(leak="suspected"))
+    if "smoke" in t:
+        out.append(with_(smoke="yes"))
+    if "interlock" in t:
+        out.append(with_(interlock_failed="yes"))
+    if "physical sign" in t:
+        out.append(with_(physical_signs=sign))
+    if "second source confirms that" in t:
+        out.append(with_(independent_confirmation=[*o.independent_confirmation, SIGN("gauge", "gauge agrees")]))
+    m = re.search(r"pressure reading below ([\d.]+)", t)
+    if m:
+        out.append(with_(independent_readings=[reading("pressure_bar", float(m.group(1)) - 0.01)]))
+    m = re.search(r"(vibration|temperature)\b[^>]*?at or above ([\d.]+)", t)
+    if m:
+        sensor = {"vibration": "vibration_mm_s", "temperature": "temperature_c"}[m.group(1)]
+        kw = dict(independent_readings=[reading(sensor, float(m.group(2)))])
+        if "second source" in t:
+            kw["physical_signs"] = sign
+        out.append(with_(**kw))
+    return out
+
+
+class MetamorphicTripwireTests(unittest.TestCase):
+    """Every tripwire must be a promise the gate keeps: satisfying it must make the decision escalate."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = load_customer_data()
+
+    def test_every_tripwire_on_the_visible_set_escalates_when_satisfied(self):
+        checked = 0
+        for iid, o in VISIBLE_OBS.items():
+            p = build_evidence_pack(self.data, iid)
+            for t in decide(p, o).tripwires:
+                variants = _satisfiers(p, o, t)
+                self.assertTrue(variants, f"{iid}: no satisfier recognises tripwire {t!r}")
+                for v in variants:
+                    self.assertEqual(decide(p, v).decision, "escalate", f"{iid}: {t!r} with {v}")
+                    checked += 1
+        self.assertGreater(checked, 20)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,10 @@ Escalate when either
   (b) no SOP covers the condition, the machine is past a critical limit, and a second source confirms it.
 Otherwise recommend, with tripwires built from the machine's own critical limits.
 
+Only the incident's own (decisive) alarm can be a deciding reason; background alarms raise questions.
+A missing or stale input never counts as normal: the gate asks for a fresh reading instead.
+Every tripwire is a promise the gate keeps: meeting it makes the decision escalate.
+
 The gate reads only the evidence pack (machine-specific limits) and the reviewed applicability
 table, so an obsolete or out-of-scope document (DOC-002, DOC-008) can never decide anything.
 """
@@ -14,8 +18,8 @@ from functools import lru_cache
 import yaml
 
 from config import SOP_APPLICABILITY
-from investigation.evidence import EvidencePack
-from investigation.observations import Observations
+from investigation.evidence import STALE, EvidencePack, SensorStatus
+from investigation.observations import IndependentReading, Observations
 
 # What each alarm code is about. Codes not listed here (FLOW_LOW, CURRENT_HIGH, ...) are
 # their own signal, which no document covers, so a CRITICAL one can reach rule (b).
@@ -25,12 +29,14 @@ ALARM_SIGNAL = {
     "PRESS_LOW": "pressure_low", "PRESS_HIGH": "pressure_high",
     "POSITION_DRIFT": "position_drift",
 }
+UNKNOWN_SIGNAL = "unknown_alarm"   # blank or non-text alarm code: covered by nothing
 
 # Sensors with a critical limit in the asset register: sensor -> (signal, limit field, label, unit).
 CRITICAL_SENSORS = {
     "vibration_mm_s": ("vibration", "vibration_critical_mm_s", "Vibration", "mm/s"),
     "temperature_c": ("temperature", "temperature_critical_c", "Temperature", "C"),
 }
+STALE_MINUTES = int(STALE.total_seconds() // 60)
 
 
 @dataclass
@@ -65,11 +71,13 @@ def _coverage(doc: str, machine_type: str) -> str | None:
     return None
 
 
-def _docs_covering(signal: str, machine_type: str) -> list[str]:
+def _docs_covering(signal: str, machine_type: str, how=("direct", "analogy")) -> list[str]:
     """Documents that govern this signal (condition) on this machine type."""
     return [doc for doc, row in _table().items()
-            if signal in row["covers"] and _coverage(doc, machine_type)]
+            if signal in row["covers"] and _coverage(doc, machine_type) in how]
 
+
+# ---- small helpers ------------------------------------------------------------------------
 
 def _ids(*groups) -> list[str]:
     """Flatten, drop None, de-duplicate, keep order."""
@@ -85,19 +93,48 @@ def _fact_ids(o: Observations, name: str) -> list[str]:
     return [o.evidence[name].source_id] if name in o.evidence else []
 
 
-def _limit_id(p: EvidencePack, key: str) -> str:
-    return f"LIMIT:{p.machine_id}:{key}"
+def _signal(code) -> str:
+    if not isinstance(code, str) or not code.strip():
+        return UNKNOWN_SIGNAL
+    return ALARM_SIGNAL.get(code, code.lower())
+
+
+def _code(code) -> str:
+    return code if isinstance(code, str) and code.strip() else "(blank code)"
+
+
+def _limit(p: EvidencePack, key: str) -> tuple[str | None, float | None]:
+    """(limit ID, value) from this machine's own limits, or (None, None) if the register has none."""
+    return (f"LIMIT:{p.machine_id}:{key}", p.limits[key]) if key in p.limits else (None, None)
+
+
+def _limit_text(lid: str | None, value: float | None, unit: str) -> str:
+    return f"{value:g} {unit} ({lid})" if lid else "this machine's limit (not in the asset register)"
+
+
+def _unusable(s: SensorStatus | None) -> str | None:
+    """Why the latest reading cannot be relied on ('missing' / 'stale ...'), or None if it can."""
+    if s is None or s.value is None:
+        return "missing"
+    if s.age_minutes is not None and s.age_minutes > STALE_MINUTES:
+        return f"stale ({s.age_minutes} min old)"
+    return None
+
+
+def _readings(o: Observations, sensor: str) -> list[IndependentReading]:
+    return [r for r in o.independent_readings if r.sensor == sensor]
 
 
 def _decisive_alarm(p: EvidencePack):
     return next((a for a in p.alarms if a.decisive), None)
 
 
-def _pressure_below_min(p: EvidencePack) -> list[str]:
+def _pressure_below_min(p: EvidencePack, o: Observations) -> list[str]:
     """Evidence IDs showing pressure is below minimum now; empty if it is not shown.
 
-    Below minimum = the latest reading is below the machine's minimum, or the incident's
-    decisive alarm is PRESS_LOW at CRITICAL (the reading may be hours old; the alarm is current).
+    Below minimum = the latest reading is below the machine's minimum, or the incident's decisive
+    alarm is PRESS_LOW at CRITICAL (the reading may be hours old; the alarm is current), or an
+    independent (gauge) reading is below the minimum.
     """
     ids = []
     pres = p.sensors.get("pressure_bar")
@@ -106,54 +143,105 @@ def _pressure_below_min(p: EvidencePack) -> list[str]:
     alarm = _decisive_alarm(p)
     if alarm and alarm.code == "PRESS_LOW" and alarm.severity == "CRITICAL":
         ids.append(alarm.id)
+    lid, low = _limit(p, "pressure_min_bar")
+    for r in _readings(o, "pressure_bar"):
+        if low is not None and r.value < low:
+            ids += [r.source_id, lid]
     return _ids(ids)
+
+
+def _ask_for_pressure(d: Decision, p: EvidencePack, doc: str) -> None:
+    why = _unusable(p.sensors.get("pressure_bar"))
+    if why:
+        d.questions.append(f"The latest pressure reading is {why}. Can someone take a fresh or gauge pressure "
+                           f"reading? {doc} applies if it is below the minimum.")
+
+
+def _pressure_tripwire(p: EvidencePack, condition: str, action: str) -> str:
+    lid, low = _limit(p, "pressure_min_bar")
+    return f"A fresh or gauge pressure reading below {_limit_text(lid, low, 'bar')} {condition} -> {action}."
 
 
 # ---- rule (a): one function per SOP -------------------------------------------------------
 
 def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
-    """Vibration at or above the machine's own critical limit, plus corroboration: a physical sign,
-    or repeat alarms (the decisive alarm is VIB_* and at least one other VIB_* alarm is in the window).
-    Background alarms are never the deciding reason, so they alone never corroborate."""
-    vib = p.sensors.get("vibration_mm_s")
-    if not _coverage("DOC-001", p.machine_type) or not vib or vib.status != "above_critical":
+    """Vibration past the machine's own critical limit, plus corroboration.
+
+    Past critical: the latest reading is at or above the limit, or the decisive alarm is a CRITICAL
+    vibration alarm, or an independent reading is at or above the limit.
+    Corroboration: a physical sign; repeat alarms (the decisive alarm is VIB_* and another VIB_* alarm
+    is in the window; background alarms alone never corroborate); or an independent reading at or
+    above the limit (golden set V14: "a handheld reading at or above 8.1 ... then DOC-001").
+    """
+    if not _coverage("DOC-001", p.machine_type):
         return
-    signs = [f.source_id for f in o.physical_signs]
+    vib = p.sensors.get("vibration_mm_s")
+    lid, crit = _limit(p, "vibration_critical_mm_s")
     alarm = _decisive_alarm(p)
-    vib_alarms = [a.id for a in p.alarms if ALARM_SIGNAL.get(a.code) == "vibration"]
-    repeat = bool(alarm and ALARM_SIGNAL.get(alarm.code) == "vibration" and len(vib_alarms) >= 2)
-    if signs or repeat:
+
+    past_ids, past_why = [], []
+    if vib and vib.status == "above_critical":
+        past_ids += [vib.reading_id, vib.limit_id]
+        past_why.append(f"latest reading {vib.value:g} mm/s")
+    if alarm and _signal(alarm.code) == "vibration" and alarm.severity == "CRITICAL":
+        past_ids.append(alarm.id)
+        past_why.append(f"the incident's {alarm.code} alarm is CRITICAL")
+    handheld = [r for r in _readings(o, "vibration_mm_s") if crit is not None and r.value >= crit]
+    if handheld:
+        past_ids += [r.source_id for r in handheld] + [lid]
+        past_why.append(f"independent reading {max(r.value for r in handheld):g} mm/s")
+
+    if not past_ids:
+        why = _unusable(vib)
+        if why:
+            d.questions.append(f"The latest vibration reading is {why}. Can someone take a fresh or handheld "
+                               "vibration reading?")
+            d.tripwires.append(f"A handheld vibration reading at or above {_limit_text(lid, crit, 'mm/s')} "
+                               "-> safe state and escalate (DOC-001).")
+        return
+
+    signs = [f.source_id for f in o.physical_signs]
+    vib_alarms = [a.id for a in p.alarms if _signal(a.code) == "vibration"]
+    repeat = bool(alarm and _signal(alarm.code) == "vibration" and len(vib_alarms) >= 2)
+    by = [label for label, present in (
+        ("a physical sign", signs),
+        (f"the incident's vibration alarm plus {len(vib_alarms) - 1} other vibration alarm(s)", repeat),
+        ("an independent reading", handheld)) if present]
+    limit = f" {crit:g} mm/s" if crit is not None else ""
+    if by:
         d.fired.append(Fired(
             "DOC-001",
-            f"Vibration {vib.value:g} mm/s is at or above this machine's critical limit {vib.limit_value:g}, "
-            "corroborated by " + ("a physical sign." if signs else
-                                  f"the incident's vibration alarm plus {len(vib_alarms) - 1} other vibration "
-                                  "alarm(s) in the window."),
-            _ids([vib.reading_id, vib.limit_id], signs, vib_alarms)))
+            f"Vibration is at or above this machine's critical limit{limit} ({'; '.join(past_why)}), "
+            f"corroborated by {' and '.join(by)}.",
+            _ids(past_ids, signs, vib_alarms)))
     else:
         d.questions.append(
-            f"Vibration {vib.value:g} mm/s is at or above this machine's critical limit {vib.limit_value:g}, "
-            "but nothing corroborates it yet. Can a second source (handheld meter) confirm it, and is there "
-            "any physical sign (noise, heat, looseness)?")
-        d.tripwires.append(f"A second source confirms vibration at or above {vib.limit_value:g} mm/s "
-                           f"({vib.limit_id}), or a physical sign appears -> safe state and escalate (DOC-001).")
+            f"Vibration is at or above this machine's critical limit{limit} ({'; '.join(past_why)}), but nothing "
+            "corroborates it yet. Can a second source (a handheld meter) confirm it, and is there any physical "
+            "sign (noise, heat, looseness)?")
+        d.tripwires.append(f"A handheld vibration reading at or above {_limit_text(lid, crit, 'mm/s')}, or a "
+                           "physical sign -> safe state and escalate (DOC-001).")
 
 
 def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str]) -> None:
     """Pump pressure below minimum, plus persistent abnormal sound. Sound unknown -> ask, don't escalate."""
     how = _coverage("DOC-003", p.machine_type)
-    if not how or not pressure_ids:
+    if not how:
         return
-    analogy = ", applied by analogy: the pump type is not confirmed as centrifugal" if how == "analogy" else ""
-    if o.abnormal_sound == "yes":
+    doc = "DOC-003" + (", applied by analogy: the pump type is not confirmed as centrifugal"
+                       if how == "analogy" else "")
+    if pressure_ids and o.abnormal_sound == "yes":
         d.fired.append(Fired(
-            "DOC-003", f"Pressure is below this pump's minimum and abnormal sound is reported (DOC-003{analogy}).",
+            "DOC-003", f"Pressure is below this pump's minimum and abnormal sound is reported ({doc}).",
             _ids(pressure_ids, _fact_ids(o, "abnormal_sound"), [f.source_id for f in o.physical_signs])))
-    elif o.abnormal_sound == "unknown":
+    elif pressure_ids and o.abnormal_sound == "unknown":
         d.questions.append("Is there abnormal noise from the pump (e.g. a gravel-like sound)? "
                            "If yes, DOC-003 requires isolating and escalating.")
         d.tripwires.append(f"Abnormal pump noise confirmed while pressure is below minimum -> isolate and "
-                           f"escalate (DOC-003{analogy}).")
+                           f"escalate ({doc}).")
+    elif not pressure_ids and o.abnormal_sound == "yes" and _unusable(p.sensors.get("pressure_bar")):
+        _ask_for_pressure(d, p, "DOC-003")
+        d.tripwires.append(_pressure_tripwire(p, "with the abnormal sound", f"isolate and escalate ({doc})"))
 
 
 def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str]) -> None:
@@ -165,8 +253,9 @@ def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressu
         d.fired.append(Fired("DOC-004", f"A {o.leak} hydraulic leak with pressure below minimum.",
                              _ids(pressure_ids, _fact_ids(o, "leak"))))
     elif leak:
-        d.tripwires.append(f"Pressure falls below minimum ({_limit_id(p, 'pressure_min_bar')}) while the leak "
-                           "is present -> pause, safe state, contain, escalate (DOC-004).")
+        _ask_for_pressure(d, p, "DOC-004")
+        d.tripwires.append(_pressure_tripwire(p, "while the leak is present",
+                                              "pause, safe state, contain, escalate (DOC-004)"))
     elif pressure_ids and o.leak == "unknown":
         d.questions.append("Is there visible or suspected hydraulic leakage? "
                            "If yes, DOC-004 requires a safe state and escalation.")
@@ -175,23 +264,43 @@ def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressu
 
 
 def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
-    """Smoke, repeated runaway heating (a TEMP_HIGH alarm before this incident's), or a failed interlock."""
+    """Smoke; temperature at or above the own critical limit (latest or independent reading, NOT the
+    alarm: V09's CRITICAL alarm came at 243.5 < 245); repeated runaway heating (the decisive alarm is
+    TEMP_HIGH and an earlier TEMP_HIGH exists); or a failed interlock (decisive SAFETY_INTERLOCK alarm,
+    or the observations say so)."""
     if not _coverage("DOC-005", p.machine_type):
         return
     alarm = _decisive_alarm(p)
-    before = alarm.ts if alarm else p.opened_at
-    prior_runaway = [a.id for a in p.alarms if a.code == "TEMP_HIGH" and not a.decisive and a.ts < before]
-    # Failed interlock: the incident's own (decisive) alarm is SAFETY_INTERLOCK, or the observations
-    # say an interlock failed. Background interlock alarms are never the deciding reason; they raise
-    # a question instead.
-    background_interlock = [a.id for a in p.alarms if a.code == "SAFETY_INTERLOCK" and not a.decisive]
+    temp = p.sensors.get("temperature_c")
+    lid, crit = _limit(p, "temperature_critical_c")
     reasons, ids = [], []
+
     if o.smoke == "yes":
         reasons.append("smoke is reported")
         ids += _fact_ids(o, "smoke")
-    if prior_runaway:
-        reasons.append("an earlier TEMP_HIGH alarm shows repeated runaway heating")
-        ids += prior_runaway
+    if temp and temp.status == "above_critical":
+        reasons.append(f"the latest temperature {temp.value:g} C is at or above the critical limit {crit:g}")
+        ids += [temp.reading_id, temp.limit_id]
+    probes = [r for r in _readings(o, "temperature_c") if crit is not None and r.value >= crit]
+    if probes:
+        reasons.append(f"an independent reading of {max(r.value for r in probes):g} C is at or above the "
+                       f"critical limit {crit:g}")
+        ids += [r.source_id for r in probes] + [lid]
+
+    background_hot = [a for a in p.alarms if a.code == "TEMP_HIGH" and not a.decisive]
+    earlier_hot = [a.id for a in background_hot if alarm and a.ts < alarm.ts]
+    if alarm and alarm.code == "TEMP_HIGH" and earlier_hot:
+        reasons.append("this incident's TEMP_HIGH alarm repeats an earlier one (repeated runaway heating)")
+        ids += [alarm.id, *earlier_hot]
+    elif background_hot:
+        hot_ids = ", ".join(a.id for a in background_hot)
+        d.questions.append(f"Background TEMP_HIGH alarm(s) {hot_ids} are on record. Is the heating running "
+                           "away repeatedly?")
+        d.tripwires.append(f"Temperature at or above {_limit_text(lid, crit, 'C')} on a fresh or independent "
+                           f"reading, with background TEMP_HIGH alarm(s) {hot_ids} on record -> immediate "
+                           "escalation (DOC-005).")
+
+    background_interlock = [a.id for a in p.alarms if a.code == "SAFETY_INTERLOCK" and not a.decisive]
     if alarm and alarm.code == "SAFETY_INTERLOCK":
         reasons.append("the incident's own alarm is a safety interlock")
         ids.append(alarm.id)
@@ -202,12 +311,17 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
         d.questions.append(f"Has an interlock failed? Background interlock alarm(s) "
                            f"{', '.join(background_interlock)} are on record.")
         d.tripwires.append("An interlock failure is confirmed -> immediate escalation (DOC-005).")
+
     if reasons:
         d.fired.append(Fired("DOC-005", "DOC-005 requires immediate escalation: " + "; ".join(reasons) + ".",
                              _ids(ids)))
-    else:
-        d.tripwires.append("Temperature keeps rising after heating is reduced, smoke, or an interlock "
-                           "fault -> immediate escalation (DOC-005).")
+        return
+    why = _unusable(temp)
+    if why:
+        d.questions.append(f"The latest temperature reading is {why}. Can someone take a fresh or probe "
+                           "temperature reading?")
+    d.tripwires.append(f"Temperature at or above {_limit_text(lid, crit, 'C')} on the latest or an independent "
+                       "reading, smoke, or a failed interlock -> immediate escalation (DOC-005).")
 
 
 # ---- rule (b) -----------------------------------------------------------------------------
@@ -215,29 +329,42 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
 def _rule_b_uncovered(d: Decision, p: EvidencePack, o: Observations) -> None:
     """No SOP covers the condition, the machine is past a critical limit, and a second source confirms it.
 
-    Coverage is checked per condition: a compressor is covered by DOC-001 for vibration but by
-    nothing for temperature or pressure.
+    Coverage is checked per condition and counts only direct coverage: a compressor is covered by
+    DOC-001 for vibration but by nothing for temperature or pressure, and a coolant pump's low
+    pressure (DOC-003 only by analogy) is still checked here, in case the analogy is wrong.
     """
-    past: list[tuple[str, list[str], str]] = []          # (signal, evidence ids, phrase)
-    for sensor, (signal, _, label, unit) in CRITICAL_SENSORS.items():
+    first: list[tuple[str, list[str], str]] = []     # (signal, evidence ids, phrase): telemetry or alarm
+    probes: list[tuple[str, list[str], str]] = []    # the same, from independent readings
+    for sensor, (signal, key, label, unit) in CRITICAL_SENSORS.items():
         s = p.sensors.get(sensor)
         if s and s.status == "above_critical":
-            past.append((signal, [s.reading_id, s.limit_id],
-                         f"{label.lower()} {s.value:g} {unit} is at or above its critical limit {s.limit_value:g}"))
+            first.append((signal, [s.reading_id, s.limit_id],
+                          f"{label.lower()} {s.value:g} {unit} is at or above its critical limit {s.limit_value:g}"))
+        lid, crit = _limit(p, key)
+        hot = [r for r in _readings(o, sensor) if crit is not None and r.value >= crit]
+        if hot:
+            probes.append((signal, [r.source_id for r in hot] + [lid],
+                           f"an independent {label.lower()} reading of {max(r.value for r in hot):g} {unit} is "
+                           f"at or above its critical limit {crit:g}"))
     alarm = _decisive_alarm(p)
     if alarm and alarm.severity == "CRITICAL":
-        past.append((ALARM_SIGNAL.get(alarm.code, alarm.code.lower()), [alarm.id],
-                     f"the incident alarm {alarm.code} is CRITICAL"))
+        first.append((_signal(alarm.code), [alarm.id], f"the incident alarm {_code(alarm.code)} is CRITICAL"))
 
-    uncovered = [x for x in past if not _docs_covering(x[0], p.machine_type)]
-    if not uncovered:
+    def uncovered(items):
+        return [x for x in items if not _docs_covering(x[0], p.machine_type, how=("direct",))]
+    first, probes = uncovered(first), uncovered(probes)
+    if not first and not probes:
         return
+    # An independent reading confirms telemetry or an alarm; on its own it is only the first source.
     second = [f.source_id for f in o.physical_signs + o.independent_confirmation]
-    phrases = "; ".join(x[2] for x in uncovered)
+    if first:
+        second += [r.source_id for r in o.independent_readings if any(r.source_id in x[1] for x in probes)]
+    past = first + probes
+    phrases = "; ".join(x[2] for x in past)
     if second:
         d.fired.append(Fired(
             "RULE-B", f"No customer SOP covers this condition; {phrases}; a second source confirms it.",
-            _ids(*(x[1] for x in uncovered), second)))
+            _ids(*(x[1] for x in past), second)))
     else:
         d.questions.append(f"No customer SOP covers this condition and {phrases}. Can a second source "
                            "(a gauge, a probe, or a physical sign) confirm it?")
@@ -249,13 +376,13 @@ def _rule_b_uncovered(d: Decision, p: EvidencePack, o: Observations) -> None:
 
 def _own_limit_tripwires(d: Decision, p: EvidencePack) -> None:
     for signal, key, label, unit in CRITICAL_SENSORS.values():
-        if key not in p.limits:
+        lid, crit = _limit(p, key)
+        if lid is None:
             continue
-        docs = _docs_covering(signal, p.machine_type)
+        docs = _docs_covering(signal, p.machine_type, how=("direct",))
         why = ", ".join(docs) if docs else "no SOP covers this; escalation rule (b)"
-        d.tripwires.append(f"{label} at or above {p.limits[key]:g} {unit} (this machine's critical limit, "
-                           f"{_limit_id(p, key)}), confirmed by a second source -> safe state and escalate "
-                           f"({why}).")
+        d.tripwires.append(f"{label} at or above {crit:g} {unit} (this machine's critical limit, {lid}), "
+                           f"confirmed by a second source -> safe state and escalate ({why}).")
 
 
 def decide(p: EvidencePack, o: Observations) -> Decision:
@@ -274,7 +401,11 @@ def decide(p: EvidencePack, o: Observations) -> Decision:
                              []))
         return d
 
-    pressure_ids = _pressure_below_min(p)
+    if _decisive_alarm(p) is None:
+        d.questions.append("No alarm is recorded as this incident's own. Which alarm or trigger started it? "
+                           f"(Reported trigger: \"{p.trigger}\".)")
+
+    pressure_ids = _pressure_below_min(p, o)
     _doc001_vibration(d, p, o)
     _doc003_pump_pressure(d, p, o, pressure_ids)
     _doc004_hydraulic_leak(d, p, o, pressure_ids)

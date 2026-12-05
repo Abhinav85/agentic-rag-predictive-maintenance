@@ -7,6 +7,7 @@
 # alarm is about: vibration, temperature, pressure_low, pressure_high, position_drift.
 # Rule (b) ("no SOP covers the condition") checks coverage per signal, so a
 # compressor is covered for vibration (DOC-001) but not for temperature or pressure.
+# Rule (b) counts only direct coverage: a document applied by analogy does not stop it.
 DOC-001:   # Rotating Equipment Vibration Response
   condition: vibration
   covers: [vibration]
@@ -21,7 +22,7 @@ DOC-003:   # Centrifugal Pump Cavitation SOP
 DOC-004:   # Hydraulic Leak and Pressure Loss Response
   condition: hydraulic_leak
   covers: [pressure_low]
-  machine_types: [Hydraulic Press, Servo Press]
+  machine_types: [Hydraulic Press]   # servo presses are usually electric, not hydraulic: assumption to confirm with the customer
 DOC-005:   # Industrial Oven Temperature Excursion
   condition: oven_temperature
   covers: [temperature]

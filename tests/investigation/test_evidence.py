@@ -64,3 +64,37 @@ class EvidencePackTests(unittest.TestCase):
     def test_machine_without_pressure_sensor_has_no_pressure_status(self):
         p = self.pack("INC-V01")  # CNC mill: no pressure limits in the register
         self.assertNotIn("pressure_bar", p.sensors)
+
+    def test_visible_incidents_have_a_decisive_alarm_and_telemetry(self):
+        for i in range(1, 16):
+            p = self.pack(f"INC-V{i:02d}")
+            self.assertNotIn("no_decisive_alarm", p.data_quality)
+            self.assertNotIn("no_telemetry_in_window", p.data_quality)
+
+
+def synthetic_incident(data, incident_id, machine_id, opened_at):
+    """The customer data plus one made-up incident on a machine with no visible incident."""
+    import dataclasses
+
+    import pandas as pd
+    row = data.incidents.iloc[0].copy()
+    row["incident_id"], row["machine_id"], row["opened_at"] = incident_id, machine_id, pd.Timestamp(opened_at)
+    return dataclasses.replace(data, incidents=pd.concat([data.incidents, row.to_frame().T], ignore_index=True))
+
+
+class EvidenceDataQualityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = load_customer_data()
+
+    def test_no_telemetry_in_window_is_flagged(self):
+        # M-016's telemetry ends before 2026-11-17 09:00 minus 28 h.
+        p = build_evidence_pack(synthetic_incident(self.data, "INC-H03", "M-016", "2026-11-17 09:00"), "INC-H03")
+        self.assertIn("no_telemetry_in_window", p.data_quality)
+        self.assertEqual(p.sensors["vibration_mm_s"].status, "missing")
+        self.assertNotIn("pressure_bar", p.sensors)  # M-016 has no pressure limits: not applicable
+
+    def test_no_decisive_alarm_is_flagged(self):
+        p = build_evidence_pack(synthetic_incident(self.data, "INC-H01", "M-015", "2026-11-12 10:30"), "INC-H01")
+        self.assertFalse(any(a.decisive for a in p.alarms))
+        self.assertIn("no_decisive_alarm", p.data_quality)
