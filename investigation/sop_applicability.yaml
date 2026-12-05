@@ -1,0 +1,36 @@
+# Which current customer document governs which machine types and conditions.
+# Reviewed by: Abhinav (assumption, to confirm with the customer's maintenance lead).
+# DOC-002 is obsolete (superseded by DOC-001). DOC-008 applies to office rigs only.
+# Neither is listed, so the gate cannot use them.
+#
+# `covers` lists the signals a document governs. A signal is what a reading or an
+# alarm is about: vibration, temperature, pressure_low, pressure_high, position_drift.
+# Rule (b) ("no SOP covers the condition") checks coverage per signal, so a
+# compressor is covered for vibration (DOC-001) but not for temperature or pressure.
+DOC-001:   # Rotating Equipment Vibration Response
+  condition: vibration
+  covers: [vibration]
+  machine_types: [CNC Mill, Centrifugal Pump, Air Compressor, Belt Conveyor, CNC Lathe, Coolant Pump,
+                  Extraction Fan, Surface Grinder, Industrial Mixer, Transfer Pump, Roller Conveyor,
+                  Nitrogen Compressor, Welding Robot, Assembly Robot]
+DOC-003:   # Centrifugal Pump Cavitation SOP
+  condition: pump_pressure
+  covers: [pressure_low]
+  machine_types: [Centrifugal Pump]
+  by_analogy: [Coolant Pump, Transfer Pump]     # pump type not confirmed; stated as analogy in briefs
+DOC-004:   # Hydraulic Leak and Pressure Loss Response
+  condition: hydraulic_leak
+  covers: [pressure_low]
+  machine_types: [Hydraulic Press, Servo Press]
+DOC-005:   # Industrial Oven Temperature Excursion
+  condition: oven_temperature
+  covers: [temperature]
+  machine_types: [Industrial Oven]
+DOC-006:   # Robot Position Drift Investigation
+  condition: position_drift
+  covers: [position_drift]
+  machine_types: [Welding Robot, Assembly Robot]
+DOC-007:   # Maintenance Evidence and Citation Standard
+  condition: all
+  covers: []     # how to present evidence; it governs no physical condition
+  machine_types: all
