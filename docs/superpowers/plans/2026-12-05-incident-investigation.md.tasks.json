@@ -4,13 +4,13 @@
     {
       "id": 0,
       "subject": "Task 0: Repository hygiene and fork",
-      "status": "pending",
+      "status": "completed",
       "description": "See docs/superpowers/plans/2026-12-05-incident-investigation.md \u2014 Task 0: Repository hygiene and fork.\n\n```json:metadata\n{\"files\": [\"README.md\"], \"verifyCommand\": \"git status --short\"}\n```"
     },
     {
       "id": 1,
       "subject": "Task 1: Customer data loader",
-      "status": "pending",
+      "status": "completed",
       "description": "See docs/superpowers/plans/2026-12-05-incident-investigation.md \u2014 Task 1: Customer data loader.\n\n```json:metadata\n{\"files\": [\"config.py\", \"investigation/data.py\", \"tests/investigation/test_data.py\"], \"verifyCommand\": \".venv/bin/python -m pytest tests/investigation/test_data.py -v\"}\n```",
       "blockedBy": [
         0
@@ -19,7 +19,7 @@
     {
       "id": 2,
       "subject": "Task 2: Evidence pack builder",
-      "status": "pending",
+      "status": "completed",
       "description": "See docs/superpowers/plans/2026-12-05-incident-investigation.md \u2014 Task 2: Evidence pack builder.\n\n```json:metadata\n{\"files\": [\"investigation/evidence.py\", \"tests/investigation/test_evidence.py\"], \"verifyCommand\": \".venv/bin/python -m pytest tests/investigation/test_evidence.py -v\"}\n```",
       "blockedBy": [
         1
@@ -28,7 +28,7 @@
     {
       "id": 3,
       "subject": "Task 3: SOP applicability table and decision gate",
-      "status": "pending",
+      "status": "completed",
       "description": "See docs/superpowers/plans/2026-12-05-incident-investigation.md \u2014 Task 3: SOP applicability table and decision gate.\n\n```json:metadata\n{\"files\": [\"investigation/sop_applicability.yaml\", \"investigation/gate.py\", \"investigation/observations.py\", \"tests/investigation/test_gate.py\"], \"verifyCommand\": \".venv/bin/python -m pytest tests/investigation/test_gate.py -v\"}\n```",
       "blockedBy": [
         2
@@ -37,7 +37,7 @@
     {
       "id": 4,
       "subject": "Task 4: Observation extraction",
-      "status": "pending",
+      "status": "completed",
       "description": "See docs/superpowers/plans/2026-12-05-incident-investigation.md \u2014 Task 4: Observation extraction.\n\n```json:metadata\n{\"files\": [\"investigation/observations.py\", \"tests/investigation/test_observations.py\", \"eval/fixtures/observations_visible.json\"], \"verifyCommand\": \".venv/bin/python -m pytest tests/investigation/test_observations.py -v\"}\n```",
       "blockedBy": [
         3
@@ -55,7 +55,7 @@
     {
       "id": 6,
       "subject": "Task 6: Brief writer",
-      "status": "pending",
+      "status": "completed",
       "description": "See docs/superpowers/plans/2026-12-05-incident-investigation.md \u2014 Task 6: Brief writer.\n\n```json:metadata\n{\"files\": [\"investigation/brief.py\", \"tests/investigation/test_brief.py\"], \"verifyCommand\": \".venv/bin/python -m pytest tests/investigation/test_brief.py -v\"}\n```",
       "blockedBy": [
         3
@@ -101,5 +101,5 @@
       ]
     }
   ],
-  "lastUpdated": "2026-12-05T08:11:14"
+  "lastUpdated": "2026-12-05T08:53:27"
 }
