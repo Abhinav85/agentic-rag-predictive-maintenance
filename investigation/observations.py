@@ -68,7 +68,11 @@ PROMPT = """Extract facts from these maintenance texts. Use ONLY what the texts 
 For every field you fill, give a SHORT VERBATIM quote and the source_id it came from.
 If a text does not say it, use "unknown" (or an empty list).
 
-TEXTS:
+TEXTS, in two groups. Each line is [id, timestamp] text.
+Current-state fields (abnormal_sound, leak, smoke, interlock_failed, machine_state, physical_signs,
+independent_confirmation, independent_readings) describe the machine NOW and must come ONLY from the
+INCIDENT group. Never use the MACHINE HISTORY group for them. Only "sensor_doubt" may use MACHINE HISTORY.
+
 {texts}
 
 Return JSON only:
@@ -118,10 +122,23 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", str(s or "")).strip().lower()
 
 
-def _sources(p: EvidencePack) -> dict[str, str]:
-    src = {"OPERATOR": p.operator_report, "TRIGGER": p.trigger}
-    src.update({n.id: n.text for n in p.notes})
-    return src
+def _sources(p: EvidencePack) -> tuple[dict[str, str], dict[str, str]]:
+    """(incident sources, history sources): the operator report, trigger and incident-linked notes
+    describe the incident; other notes of the machine are history."""
+    incident = {"OPERATOR": p.operator_report, "TRIGGER": p.trigger}
+    incident.update({n.id: n.text for n in p.notes if n.incident_linked})
+    history = {n.id: n.text for n in p.notes if not n.incident_linked}
+    return incident, history
+
+
+def _prompt_texts(p: EvidencePack) -> str:
+    stamp = {n.id: str(n.ts) for n in p.notes}
+    incident, history = _sources(p)
+    lines = ["INCIDENT (current):"]
+    lines += [f"[{k}, {stamp.get(k, 'incident start ' + str(p.opened_at))}] {v}" for k, v in incident.items()]
+    lines += ["", "MACHINE HISTORY (past notes, with dates):"]
+    lines += [f"[{k}, {stamp[k]}] {v}" for k, v in history.items()] or ["(none)"]
+    return "\n".join(lines)
 
 
 def _verified(item, sources: dict) -> Fact | None:
@@ -168,24 +185,25 @@ def _ask(llm, prompt: str) -> dict | None:
 
 
 def extract_observations(p: EvidencePack, llm) -> Observations:
-    sources = _sources(p)
-    texts = "\n".join(f"[{k}] {v}" for k, v in sources.items())
-    raw = _ask(llm, PROMPT.format(texts=texts))
+    incident, history = _sources(p)
+    anywhere = {**history, **incident}      # sensor_doubt may cite any note in the pack
+    raw = _ask(llm, PROMPT.format(texts=_prompt_texts(p)))
     if raw is None:
         return Observations(ok=False)
     # Build all fields first and construct once, so Observations.__post_init__ normalises the scalars
     # (lowercase; anything outside the allowed set -> "unknown"). Do not setattr after construction.
     kw, evidence = {}, {}
     for f in SCALARS:
-        fact = _verified(raw.get(f), sources)
+        fact = _verified(raw.get(f), incident)
         if fact:
             kw[f] = fact.value
             evidence[f] = fact
     for f in LISTS:
         items = raw.get(f)
-        kw[f] = [x for x in (_verified(i, sources) for i in (items if isinstance(items, list) else [])) if x]
+        src = anywhere if f == "sensor_doubt" else incident
+        kw[f] = [x for x in (_verified(i, src) for i in (items if isinstance(items, list) else [])) if x]
     items = raw.get("independent_readings")
-    kw["independent_readings"] = [r for r in (_verified_reading(i, sources)
+    kw["independent_readings"] = [r for r in (_verified_reading(i, incident)
                                               for i in (items if isinstance(items, list) else [])) if r]
     o = Observations(ok=True, evidence=evidence, **kw)
     # Only keep evidence for values that survived normalisation.

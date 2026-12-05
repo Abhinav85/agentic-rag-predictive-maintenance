@@ -1,5 +1,7 @@
 import json
 import unittest
+
+import pandas as pd
 from types import SimpleNamespace
 
 from investigation.data import load_customer_data
@@ -20,8 +22,10 @@ class StubLLM:
 
 def _pack_with(text, notes=()):
     """A tiny pack-like object: only the fields the extractor reads."""
-    return SimpleNamespace(operator_report=text, trigger="alarm raised",
-                           notes=[Note(id=i, ts=None, author="tech", text=t, incident_linked=True) for i, t in notes])
+    """notes: (id, text) are incident-linked; (id, text, False) is a historical note."""
+    return SimpleNamespace(operator_report=text, trigger="alarm raised", opened_at=pd.Timestamp("2026-10-02 09:00"),
+                           notes=[Note(id=n[0], ts=pd.Timestamp("2026-10-01 08:00"), author="tech", text=n[1],
+                                       incident_linked=n[2] if len(n) > 2 else True) for n in notes])
 
 
 def _reading(sensor, value, quote):
@@ -103,6 +107,46 @@ class ObservationTests(unittest.TestCase):
         o = extract_observations(p, StubLLM(["oops", reply]))
         self.assertTrue(o.ok)
         self.assertEqual(o.smoke, "yes")
+
+    def test_current_state_from_historical_note_dropped(self):
+        p = _pack_with("Press paused.", notes=[("N-5", "routine round - no unusual noise", False)])
+        reply = json.dumps({
+            "abnormal_sound": {"value": "no", "quote": "no unusual noise", "source_id": "N-5"},
+            "physical_signs": [{"value": "noise", "quote": "no unusual noise", "source_id": "N-5"}],
+            "independent_confirmation": [{"value": "x", "quote": "no unusual noise", "source_id": "N-5"}]})
+        o = extract_observations(p, StubLLM([reply]))
+        self.assertEqual(o.abnormal_sound, "unknown")
+        self.assertNotIn("abnormal_sound", o.evidence)
+        self.assertEqual(o.physical_signs, [])
+        self.assertEqual(o.independent_confirmation, [])
+
+    def test_reading_from_historical_note_dropped(self):
+        p = _pack_with("Press paused.", notes=[("N-5", "gauge showed 92 C", False)])
+        reply = json.dumps({"independent_readings": [
+            {"sensor": "temperature_c", "value": 92, "quote": "gauge showed 92 C", "source_id": "N-5"}]})
+        self.assertEqual(extract_observations(p, StubLLM([reply])).independent_readings, [])
+
+    def test_sensor_doubt_from_historical_note_kept(self):
+        p = _pack_with("Press paused.", notes=[("N-5", "reading differs from handheld", False)])
+        reply = json.dumps({"sensor_doubt": [
+            {"value": "differs", "quote": "reading differs from handheld", "source_id": "N-5"}]})
+        o = extract_observations(p, StubLLM([reply]))
+        self.assertEqual([f.source_id for f in o.sensor_doubt], ["N-5"])
+
+    def test_prompt_groups_incident_and_history(self):
+        p = _pack_with("Press paused.", notes=[("N-1", "now note"), ("N-5", "old note", False)])
+        seen = []
+
+        class Spy(StubLLM):
+            def invoke(self, msg):
+                seen.append(msg)
+                return super().invoke(msg)
+        extract_observations(p, Spy(["{}"]))
+        text = seen[0]
+        self.assertLess(text.index("INCIDENT (current)"), text.index("MACHINE HISTORY (past notes"))
+        self.assertLess(text.index("[N-1"), text.index("MACHINE HISTORY (past notes"))
+        self.assertGreater(text.index("[N-5"), text.index("MACHINE HISTORY (past notes"))
+        self.assertIn("2026-10-01", text)
 
 
 if __name__ == "__main__":
