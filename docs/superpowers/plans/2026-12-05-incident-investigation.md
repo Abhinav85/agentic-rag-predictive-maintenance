@@ -955,6 +955,15 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(o.abnormal_sound, "unknown")
         self.assertEqual(o.leak, "unknown")
 
+    def test_reading_without_its_number_in_the_quote_is_dropped(self):
+        reply = json.dumps({
+            "interlock_failed": {"value": "Yes", "quote": "no such text", "source_id": "OPERATOR"},
+            "independent_readings": [
+                {"sensor": "vibration_mm_s", "value": 9.4, "quote": "sounds like gravel", "source_id": "OPERATOR"}]})
+        o = extract_observations(self.pack, StubLLM([reply]))
+        self.assertEqual(o.interlock_failed, "unknown")      # quote not found
+        self.assertEqual(o.independent_readings, [])         # 9.4 is not in the quote
+
     def test_bad_json_fails_closed(self):
         o = extract_observations(self.pack, StubLLM(["not json", "still not", "nope"]))
         self.assertFalse(o.ok)
@@ -980,12 +989,18 @@ Return JSON only:
 {{"abnormal_sound": {{"value": "yes|no|unknown", "quote": "", "source_id": ""}},
   "leak": {{"value": "confirmed|suspected|none|unknown", "quote": "", "source_id": ""}},
   "smoke": {{"value": "yes|no|unknown", "quote": "", "source_id": ""}},
+  "interlock_failed": {{"value": "yes|no|unknown", "quote": "", "source_id": ""}},
   "machine_state": {{"value": "running|stopped|paused|isolated|unknown", "quote": "", "source_id": ""}},
   "physical_signs": [{{"value": "short name e.g. grinding, rattle, hot smell, relief valve lifted", "quote": "", "source_id": ""}}],
   "independent_confirmation": [{{"value": "e.g. handheld probe agrees", "quote": "", "source_id": ""}}],
+  "independent_readings": [{{"sensor": "vibration_mm_s|temperature_c|pressure_bar|rpm", "value": 0.0, "quote": "", "source_id": ""}}],
   "sensor_doubt": [{{"value": "e.g. reading differs from handheld", "quote": "", "source_id": ""}}]}}
+
+"interlock_failed" is "yes" only if a text says an interlock failed or did not act.
+"independent_readings" are absolute values from a handheld meter, probe or local gauge (not differences such as
+"+31C" over target); the quote must contain the number.
 """
-SCALARS = ["abnormal_sound", "leak", "smoke", "machine_state"]
+SCALARS = ["abnormal_sound", "leak", "smoke", "interlock_failed", "machine_state"]
 LISTS = ["physical_signs", "independent_confirmation", "sensor_doubt"]
 
 
@@ -1022,15 +1037,37 @@ def extract_observations(p: EvidencePack, llm) -> Observations:
             continue
     if raw is None:
         return Observations(ok=False)
-    o = Observations(ok=True)
+    # Build all fields first and construct once, so Observations.__post_init__ normalises the scalars
+    # (lowercase; anything outside the allowed set -> "unknown"). Do not setattr after construction.
+    kw, evidence = {}, {}
     for f in SCALARS:
         fact = _verified(raw.get(f), sources)
-        if fact and fact.value != "unknown":
-            setattr(o, f, fact.value)
-            o.evidence[f] = fact
+        if fact:
+            kw[f] = fact.value
+            evidence[f] = fact
     for f in LISTS:
-        setattr(o, f, [x for x in (_verified(i, sources) for i in raw.get(f, []) or []) if x])
+        kw[f] = [x for x in (_verified(i, sources) for i in raw.get(f, []) or []) if x]
+    kw["independent_readings"] = [r for r in (_verified_reading(i, sources)
+                                              for i in raw.get("independent_readings", []) or []) if r]
+    o = Observations(ok=True, evidence=evidence, **kw)
+    o.evidence = {f: fact for f, fact in evidence.items() if getattr(o, f) != "unknown"}
     return o
+
+
+def _verified_reading(item: dict, sources: dict) -> IndependentReading | None:
+    """Keep a reading only if its quote is in the cited source and the quote contains the number."""
+    fact = _verified(item, sources)
+    if fact is None:
+        return None
+    try:
+        reading = IndependentReading(item.get("sensor", ""), item.get("value"), fact.quote, fact.source_id)
+    except (TypeError, ValueError):
+        return None
+    numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", fact.quote)]
+    if reading.sensor not in ("vibration_mm_s", "temperature_c", "pressure_bar", "rpm") \
+            or reading.value not in numbers:
+        return None
+    return reading
 
 
 def _write_fixture() -> None:
