@@ -129,25 +129,55 @@ def _decisive_alarm(p: EvidencePack):
     return next((a for a in p.alarms if a.decisive), None)
 
 
-def _pressure_below_min(p: EvidencePack, o: Observations) -> list[str]:
-    """Evidence IDs showing pressure is below minimum now; empty if it is not shown.
+def _when(s: SensorStatus) -> str:
+    """When a reading was taken: 'at 04:00, 230 min before the incident opened'."""
+    return f"at {s.ts:%H:%M}, {s.age_minutes} min before the incident opened"
+
+
+def _latest_pressure_vs(p: EvidencePack, bound: str) -> str:
+    """Where the latest pressure reading sits against the minimum ('min') or maximum ('max')."""
+    pres = p.sensors.get("pressure_bar")
+    if pres is None or pres.value is None:
+        return "there is no usable pressure reading"
+    _, lim = _limit(p, f"pressure_{bound}_bar")
+    reading = f"{pres.value:g} bar {_when(pres)}"
+    if lim is None:
+        return f"the latest reading was {reading}"
+    if bound == "min":
+        where = "below" if pres.value < lim else "still above"
+        return f"the latest reading, {reading}, was {where} the {lim:g} bar minimum"
+    where = "above" if pres.value > lim else "still below"
+    return f"the latest reading, {reading}, was {where} the {lim:g} bar maximum"
+
+
+def _pressure_below_min(p: EvidencePack, o: Observations) -> tuple[list[str], str]:
+    """(evidence IDs, plain statement of the proof) showing pressure is below minimum now.
+    Empty IDs if it is not shown.
 
     Below minimum = the latest reading is below the machine's minimum, or the incident's decisive
     alarm is PRESS_LOW at CRITICAL (the reading may be hours old; the alarm is current), or an
-    independent (gauge) reading is below the minimum.
+    independent (gauge) reading is below the minimum. The statement names whichever source proved
+    it, so nobody can read a stale reading above the minimum as "below".
     """
-    ids = []
+    ids, proof = [], []
     pres = p.sensors.get("pressure_bar")
+    lid, low = _limit(p, "pressure_min_bar")
     if pres and pres.status == "below_min":
         ids += [pres.reading_id, pres.limit_id]
+        proof.append(f"latest reading {pres.value:g} bar {_when(pres)}, is below this machine's "
+                     f"{low:g} bar minimum")
     alarm = _decisive_alarm(p)
     if alarm and alarm.code == "PRESS_LOW" and alarm.severity == "CRITICAL":
         ids.append(alarm.id)
-    lid, low = _limit(p, "pressure_min_bar")
-    for r in _readings(o, "pressure_bar"):
-        if low is not None and r.value < low:
-            ids += [r.source_id, lid]
-    return _ids(ids)
+        proof.append(f"the incident's CRITICAL PRESS_LOW alarm {alarm.id} shows pressure below minimum")
+        if not (pres and pres.status == "below_min"):
+            proof.append(_latest_pressure_vs(p, "min"))
+    gauges = [r for r in _readings(o, "pressure_bar") if low is not None and r.value < low]
+    for r in gauges:
+        ids += [r.source_id, lid]
+        proof.append(f"an independent reading of {r.value:g} bar ({r.source_id}) is below this machine's "
+                     f"{low:g} bar minimum")
+    return _ids(ids), "; ".join(proof)
 
 
 def _below_min_text(p: EvidencePack) -> str:
@@ -186,14 +216,14 @@ def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
     past_ids, past_why = [], []
     if vib and vib.status == "above_critical":
         past_ids += [vib.reading_id, vib.limit_id]
-        past_why.append(f"latest reading {vib.value:g} mm/s")
+        past_why.append(f"latest reading {vib.value:g} mm/s {_when(vib)}")
     if alarm and _signal(alarm.code) == "vibration" and alarm.severity == "CRITICAL":
         past_ids.append(alarm.id)
-        past_why.append(f"the incident's {alarm.code} alarm is CRITICAL")
+        past_why.append(f"the incident's CRITICAL {alarm.code} alarm {alarm.id}")
     handheld = [r for r in _readings(o, "vibration_mm_s") if crit is not None and r.value >= crit]
     if handheld:
         past_ids += [r.source_id for r in handheld] + [lid]
-        past_why.append(f"independent reading {max(r.value for r in handheld):g} mm/s")
+        past_why.append("independent reading " + ", ".join(f"{r.value:g} mm/s ({r.source_id})" for r in handheld))
 
     if not past_ids:
         why = _unusable(vib)
@@ -235,7 +265,8 @@ def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
                            "physical sign -> safe state and escalate (DOC-001).")
 
 
-def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str]) -> None:
+def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str],
+                          pressure_proof: str) -> None:
     """Pump pressure below minimum, plus persistent abnormal sound. Sound unknown -> ask, don't escalate."""
     how = _coverage("DOC-003", p.machine_type)
     if not how:
@@ -244,7 +275,8 @@ def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressur
                        if how == "analogy" else "")
     if pressure_ids and o.abnormal_sound == "yes":
         d.fired.append(Fired(
-            "DOC-003", f"Pressure is below this pump's minimum and abnormal sound is reported ({doc}).",
+            "DOC-003", f"Pressure is below this pump's minimum ({pressure_proof}) and abnormal sound is reported "
+                       f"({doc}).",
             _ids(pressure_ids, _fact_ids(o, "abnormal_sound"), [f.source_id for f in o.physical_signs])))
     elif pressure_ids and o.abnormal_sound == "unknown":
         d.questions.append("Is there abnormal noise from the pump (e.g. a gravel-like sound)? "
@@ -263,13 +295,16 @@ def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressur
             d.tripwires.append(_pressure_tripwire(p, "with abnormal pump noise", f"isolate and escalate ({doc})"))
 
 
-def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str]) -> None:
+def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str],
+                           pressure_proof: str) -> None:
     """A suspected or confirmed hydraulic leak, plus pressure below minimum."""
     if not _coverage("DOC-004", p.machine_type):
         return
     leak = o.leak in ("suspected", "confirmed")
     if leak and pressure_ids:
-        d.fired.append(Fired("DOC-004", f"A {o.leak} hydraulic leak with pressure below minimum.",
+        source = f" ({', '.join(_fact_ids(o, 'leak'))})" if _fact_ids(o, "leak") else ""
+        d.fired.append(Fired("DOC-004", f"A {o.leak} hydraulic leak{source} with pressure below minimum: "
+                                        f"{pressure_proof}.",
                              _ids(pressure_ids, _fact_ids(o, "leak"))))
     elif leak:
         _ask_for_pressure(d, p, "DOC-004", "while the leak is present")
@@ -302,21 +337,24 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
     reasons, ids = [], []
 
     if o.smoke == "yes":
-        reasons.append("smoke is reported")
+        reasons.append("smoke is reported" + (f" ({', '.join(_fact_ids(o, 'smoke'))})" if _fact_ids(o, "smoke") else ""))
         ids += _fact_ids(o, "smoke")
     if temp and temp.status == "above_critical":
-        reasons.append(f"the latest temperature {temp.value:g} C is at or above the critical limit {crit:g}")
+        reasons.append(f"the latest temperature {temp.value:g} C {_when(temp)}, is at or above the critical "
+                       f"limit {crit:g}")
         ids += [temp.reading_id, temp.limit_id]
     probes = [r for r in _readings(o, "temperature_c") if crit is not None and r.value >= crit]
     if probes:
-        reasons.append(f"an independent reading of {max(r.value for r in probes):g} C is at or above the "
+        reasons.append("an independent reading of " + ", ".join(f"{r.value:g} C ({r.source_id})" for r in probes)
+                       + " is at or above the "
                        f"critical limit {crit:g}")
         ids += [r.source_id for r in probes] + [lid]
 
     background_hot = [a for a in p.alarms if a.code == "TEMP_HIGH" and not a.decisive]
     earlier_hot = [a.id for a in background_hot if alarm and a.ts < alarm.ts]
     if alarm and alarm.code == "TEMP_HIGH" and earlier_hot:
-        reasons.append("this incident's TEMP_HIGH alarm repeats an earlier one (repeated runaway heating)")
+        reasons.append(f"this incident's TEMP_HIGH alarm {alarm.id} repeats earlier TEMP_HIGH alarm(s) "
+                       f"{', '.join(earlier_hot)} (repeated runaway heating)")
         ids += [alarm.id, *earlier_hot]
     elif background_hot:
         hot_ids = ", ".join(a.id for a in background_hot)
@@ -329,10 +367,11 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
 
     background_interlock = [a.id for a in p.alarms if a.code == "SAFETY_INTERLOCK" and not a.decisive]
     if alarm and alarm.code == "SAFETY_INTERLOCK":
-        reasons.append("the incident's own alarm is a safety interlock")
+        reasons.append(f"the incident's own alarm {alarm.id} is a safety interlock")
         ids.append(alarm.id)
     if o.interlock_failed == "yes":
-        reasons.append("an interlock failure is reported")
+        reasons.append("an interlock failure is reported"
+                       + (f" ({', '.join(_fact_ids(o, 'interlock_failed'))})" if _fact_ids(o, "interlock_failed") else ""))
         ids += _fact_ids(o, "interlock_failed")
     if background_interlock and o.interlock_failed == "unknown":
         d.questions.append(f"Has an interlock failed? Background interlock alarm(s) "
@@ -367,16 +406,22 @@ def _rule_b_uncovered(d: Decision, p: EvidencePack, o: Observations) -> None:
         s = p.sensors.get(sensor)
         if s and s.status == "above_critical":
             first.append((signal, [s.reading_id, s.limit_id],
-                          f"{label.lower()} {s.value:g} {unit} is at or above its critical limit {s.limit_value:g}"))
+                          f"latest {label.lower()} reading {s.value:g} {unit} {_when(s)}, is at or above its "
+                          f"critical limit {s.limit_value:g}"))
         lid, crit = _limit(p, key)
         hot = [r for r in _readings(o, sensor) if crit is not None and r.value >= crit]
         if hot:
             probes.append((signal, [r.source_id for r in hot] + [lid],
-                           f"an independent {label.lower()} reading of {max(r.value for r in hot):g} {unit} is "
-                           f"at or above its critical limit {crit:g}"))
+                           f"an independent {label.lower()} reading of "
+                           + ", ".join(f"{r.value:g} {unit} ({r.source_id})" for r in hot)
+                           + f" is at or above its critical limit {crit:g}"))
     alarm = _decisive_alarm(p)
     if alarm and alarm.severity == "CRITICAL":
-        first.append((_signal(alarm.code), [alarm.id], f"the incident alarm {_code(alarm.code)} is CRITICAL"))
+        signal = _signal(alarm.code)
+        phrase = f"the incident's alarm {alarm.id} ({_code(alarm.code)}) is CRITICAL"
+        if signal in ("pressure_low", "pressure_high"):     # say where the (older) reading stood
+            phrase += "; " + _latest_pressure_vs(p, "min" if signal == "pressure_low" else "max")
+        first.append((signal, [alarm.id], phrase))
 
     def uncovered(items):
         return [x for x in items if not _docs_covering(x[0], p.machine_type, how=("direct",))]
@@ -433,10 +478,10 @@ def decide(p: EvidencePack, o: Observations) -> Decision:
         d.questions.append("No alarm is recorded as this incident's own. Which alarm or trigger started it? "
                            f"(Reported trigger: \"{p.trigger}\".)")
 
-    pressure_ids = _pressure_below_min(p, o)
+    pressure_ids, pressure_proof = _pressure_below_min(p, o)
     _doc001_vibration(d, p, o)
-    _doc003_pump_pressure(d, p, o, pressure_ids)
-    _doc004_hydraulic_leak(d, p, o, pressure_ids)
+    _doc003_pump_pressure(d, p, o, pressure_ids, pressure_proof)
+    _doc004_hydraulic_leak(d, p, o, pressure_ids, pressure_proof)
     _doc005_oven(d, p, o)
     _rule_b_uncovered(d, p, o)
 

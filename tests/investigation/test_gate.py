@@ -605,5 +605,53 @@ class MetamorphicTripwireTests(unittest.TestCase):
         for label, (p, o) in self.extra.items():
             self.check(label, p, o)
 
+class FiredReasonTests(unittest.TestCase):
+    """Every Fired.because states the actual proof it used, with values, so a reader cannot restate a
+    generic reason as a false fact (V06's 121.87 bar reading is ABOVE the 120 bar minimum)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = load_customer_data()
+
+    def fired(self, iid, o=None, p=None):
+        p = p or build_evidence_pack(self.data, iid)
+        return {f.rule: f.because for f in decide(p, o or VISIBLE_OBS[iid]).fired}
+
+    def test_v06_doc004_reason_names_the_alarm_and_says_the_reading_was_above_minimum(self):
+        because = self.fired("INC-V06")["DOC-004"]
+        self.assertIn("EV-0006", because)
+        self.assertIn("121.87", because)
+        self.assertIn("above", because)
+        self.assertNotRegex(because, r"121\.87 bar[^;]*below")
+
+    def test_v02_doc003_reason_gives_the_reading_below_minimum(self):
+        because = self.fired("INC-V02")["DOC-003"]
+        self.assertIn("1.79", because)
+        self.assertIn("08:00", because)
+        self.assertIn("below", because)
+
+    def test_gauge_reading_is_named_as_the_pressure_proof(self):
+        p = with_sensor(build_evidence_pack(self.data, "INC-V02"), "pressure_bar", **MISSING)
+        because = self.fired("INC-V02", obs(abnormal_sound="yes", independent_readings=[reading("pressure_bar", 1.5)]),
+                             p)["DOC-003"]
+        self.assertIn("1.5", because)
+        self.assertIn("N-TEST", because)
+
+    def test_doc001_reason_names_reading_time_and_alarm_id(self):
+        because = self.fired("INC-V01")["DOC-001"]
+        self.assertIn("9.88", because)
+        self.assertIn("12:00", because)
+        self.assertIn("EV-0001", because)
+
+    def test_rule_b_reasons_name_their_sources(self):
+        v03 = self.fired("INC-V03")["RULE-B"]
+        self.assertIn("112.7", v03)
+        self.assertIn("16:00", v03)
+        self.assertIn("EV-0003", v03)
+        v15 = self.fired("INC-V15")["RULE-B"]
+        self.assertIn("EV-0015", v15)
+        self.assertIn("9.41", v15)          # latest reading, before isolation
+
+
 if __name__ == "__main__":
     unittest.main()
