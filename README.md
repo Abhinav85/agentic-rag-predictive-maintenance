@@ -67,7 +67,7 @@ Full detail with `file:line` references: [`docs/FINDINGS_BASELINE.md`](docs/FIND
   - **The "current" reading is the last row of the file**, up to 24 days after the incident.
   - **A missing value reads as normal.** NaN > limit is false.
   - **Escalation fires only if the LLM happens to call the sensor tool.** Operator reports, notes and SOPs can never trigger it, and low pressure and trends never can.
-  - **The result:** 7 escalations, 0 of them for a valid reason, and 4 incidents that needed escalation didn't get one.
+  - **The result:** it raised 7 escalations, none for a valid reason, and its escalation flag missed 2 of the 6 incidents that needed one (the gravel-sounding pump, V02, and the rattling fan, V10).
 - **When it escalates, the user loses the explanation.** The app replaces the LLM's reasoning with a fixed one-line "[ALERT]".
 - **No way to measure outcomes.** Evaluation was 2 RAGAS cases, scored by the same small model.
 
