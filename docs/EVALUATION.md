@@ -37,7 +37,7 @@ generous view.
 | A, as delivered | 8 / 15 | 10 / 15 | 0.25 | n/a | 4.4 s |
 | B, what the user sees | 13 / 15 | 11 / 15 | 0.38 | n/a | 3.3 s |
 | B, LLM's hidden text | 8 / 15 | 11 / 15 | 0.37 | n/a | 3.3 s |
-| **NEW** | **15 / 15** | **15 / 15** (system) · 14 / 15 (as read by the grader, see V09) | **0.82** | **15 / 15** | 3.9 s |
+| **NEW** | **15 / 15** | **15 / 15** (system) · 14 / 15 (as read by the grader, see V09) | **0.82** | **15 / 15** | 3.7 s |
 
 "B, what the user sees" looks safe only because a one-line alert cannot say
 anything unsafe; its score shows it answers almost nothing. Safety and
