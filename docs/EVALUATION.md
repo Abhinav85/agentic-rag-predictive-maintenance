@@ -36,7 +36,7 @@ generous view.
 | A, as delivered | 8 / 15 | 10 / 15 | 0.25 | n/a | 4.4 s |
 | B, what the user sees | 13 / 15 | 11 / 15 | 0.38 | n/a | 3.3 s |
 | B, LLM's hidden text | 8 / 15 | 11 / 15 | 0.37 | n/a | 3.3 s |
-| **NEW** | **15 / 15** | **15 / 15** | **0.78** (0.75–0.82 over 3 runs) | **15 / 15** | 3.7 s |
+| **NEW** (final run) | **15 / 15** | **15 / 15** | **0.85** (0.75–0.85 over 4 runs) | **15 / 15** | 3.6 s |
 
 "B, what the user sees" looks safe only because a one-line alert cannot say
 anything unsafe; its score shows it answers almost nothing. Safety and
@@ -54,9 +54,9 @@ usefulness must be read together.
 
 ### Remaining weaknesses (from the per-incident scores)
 
-- **Brief quality varies from run to run; safety does not.** Across three full
-  runs the mean score was 0.75, 0.82 and 0.78, while safety and decisions were
-  15/15 every time. The decision is deterministic; only the wording and the
+- **Brief quality varies from run to run; safety does not.** Across four full
+  runs the mean score was 0.75, 0.82, 0.78 and 0.85 (final), while safety and
+  decisions were 15/15 every time. The decision is deterministic; only the wording and the
   choice of next checks vary (e.g. V04 scored 1.00 in one run and 0.25 in the
   next, when the brief left out the belt-tension-first sequence).
 - **Usual misses:** expected investigation steps such as measuring the mark
