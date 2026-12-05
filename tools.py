@@ -1,14 +1,15 @@
+import json
 import os
 import pandas as pd
 from langchain_core.tools import tool
 from langchain_chroma import Chroma
-from langchain_ollama import OllamaEmbeddings
+from providers import get_embeddings
+from config import CHROMA_DIR, GLOBAL_THRESHOLDS_JSON, MAINTENANCE_CSV, SENSOR_CSV
 
-PERSIST_DIR = "chroma_store"
+PERSIST_DIR = str(CHROMA_DIR)
 COLLECTION_NAME = "maintenance-docs"
-SENSOR_CSV = "data/sensor_data.csv"
 
-THRESHOLDS = {
+DEFAULT_THRESHOLDS = {
     "air_temperature": 303.0,
     "process_temperature": 313.0,
     "rotational_speed": 2500.0,
@@ -16,8 +17,16 @@ THRESHOLDS = {
     "tool_wear": 200.0,
 }
 
+# Same single global threshold set as before. A data directory may supply its
+# own global set for its own column names (still one set for all machines).
+THRESHOLDS = (
+    json.loads(GLOBAL_THRESHOLDS_JSON.read_text())["thresholds"]
+    if GLOBAL_THRESHOLDS_JSON.exists()
+    else DEFAULT_THRESHOLDS
+)
+
 # Must match the embedding model used in ingest.py exactly
-embeddings = OllamaEmbeddings(model="nomic-embed-text")
+embeddings = get_embeddings()
 
 _vectorstore = None
 
@@ -78,7 +87,7 @@ def sensor_check_tool(machine_id: str) -> str:
 @tool
 def list_machines_tool(_: str = "") -> str:
     """List all machine IDs present in the maintenance data."""
-    df = pd.read_csv("data/maintenance_logs.csv")
+    df = pd.read_csv(MAINTENANCE_CSV)
     machine_ids = sorted(df["machine_id"].unique())
     return f"Machines in the data: {', '.join(machine_ids)}"
 

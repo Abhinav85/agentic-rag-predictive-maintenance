@@ -1,10 +1,10 @@
 from langchain_core.messages import SystemMessage, ToolMessage, AIMessage
-from langchain_ollama import ChatOllama
+from providers import get_chat_model
 from state import AgentState
 from tools import tools, tools_dict
 
 
-llm = ChatOllama(model="llama3.2", temperature=0)
+llm = get_chat_model()
 llm = llm.bind_tools(tools)
 
 

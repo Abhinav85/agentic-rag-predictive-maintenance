@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-MAINTENANCE_LOGS = PROJECT_ROOT / "data" / "maintenance_logs.csv"
+from config import MAINTENANCE_CSV as MAINTENANCE_LOGS  # noqa: E402
 
 
 app = FastAPI(title="Manufacturing Agentic RAG API")
