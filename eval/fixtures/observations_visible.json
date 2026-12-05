@@ -1,0 +1,450 @@
+{
+  "INC-V01": {
+    "ok": true,
+    "abnormal_sound": "yes",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "grinding",
+        "quote": "Grinding sound during finishing pass",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "grinding",
+        "quote": "grinding nr spindle",
+        "source_id": "N-001"
+      },
+      {
+        "value": "noise only under load",
+        "quote": "noise only under load",
+        "source_id": "N-025"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "stopped",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "yes",
+        "quote": "Grinding sound during finishing pass",
+        "source_id": "OPERATOR"
+      },
+      "machine_state": {
+        "value": "stopped",
+        "quote": "operator stopped the cycle",
+        "source_id": "OPERATOR"
+      }
+    }
+  },
+  "INC-V02": {
+    "ok": true,
+    "abnormal_sound": "yes",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "gravel-like sound",
+        "quote": "sounds like gravel",
+        "source_id": "N-002"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "yes",
+        "quote": "Pump sounds like gravel",
+        "source_id": "OPERATOR"
+      }
+    }
+  },
+  "INC-V03": {
+    "ok": true,
+    "abnormal_sound": "unknown",
+    "leak": "suspected",
+    "smoke": "no",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "hot smell",
+        "quote": "Hot smell near compressor",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "hot smell",
+        "quote": "hot smell at discharge",
+        "source_id": "N-003"
+      }
+    ],
+    "independent_confirmation": [
+      {
+        "value": "temp gauge agrees w/ SCADA +/-2C",
+        "quote": "temp gauge agrees w/ SCADA +/-2C",
+        "source_id": "N-003"
+      }
+    ],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {
+      "leak": {
+        "value": "suspected",
+        "quote": "minor leak? wipe + recheck nxt shift",
+        "source_id": "N-021"
+      },
+      "smoke": {
+        "value": "no",
+        "quote": "no visible smoke",
+        "source_id": "OPERATOR"
+      }
+    }
+  },
+  "INC-V04": {
+    "ok": true,
+    "abnormal_sound": "unknown",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "belt slips",
+        "quote": "Belt slips under heavy cartons",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "belt slips",
+        "quote": "belt slips only loaded",
+        "source_id": "N-004"
+      },
+      {
+        "value": "tension marks near lower limit",
+        "quote": "tension marks near lower limit",
+        "source_id": "N-004"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [
+      {
+        "value": "reading differs from handheld",
+        "quote": "reading differs from handheld",
+        "source_id": "N-016"
+      }
+    ],
+    "machine_state": "running",
+    "evidence": {
+      "machine_state": {
+        "value": "running",
+        "quote": "runs normally when empty",
+        "source_id": "OPERATOR"
+      }
+    }
+  },
+  "INC-V05": {
+    "ok": true,
+    "abnormal_sound": "yes",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [
+      {
+        "value": "reading differs from handheld",
+        "quote": "reading differs from handheld",
+        "source_id": "N-027"
+      }
+    ],
+    "machine_state": "unknown",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "yes",
+        "quote": "noise only under load",
+        "source_id": "N-050"
+      }
+    }
+  },
+  "INC-V06": {
+    "ok": true,
+    "abnormal_sound": "no",
+    "leak": "suspected",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "oil patch",
+        "quote": "Small oil patch beneath rear manifold",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "oil under rear manifold",
+        "quote": "oil under rear manifold",
+        "source_id": "N-006"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "paused",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "no",
+        "quote": "no unusual noise",
+        "source_id": "N-052"
+      },
+      "leak": {
+        "value": "suspected",
+        "quote": "unsure old spill vs active leak",
+        "source_id": "N-006"
+      },
+      "machine_state": {
+        "value": "paused",
+        "quote": "press paused",
+        "source_id": "OPERATOR"
+      }
+    }
+  },
+  "INC-V07": {
+    "ok": true,
+    "abnormal_sound": "yes",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "chatter",
+        "quote": "Chatter only appears above 3,000 rpm",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "vibration",
+        "quote": "Intermittent vibration",
+        "source_id": "TRIGGER"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "yes",
+        "quote": "Chatter only appears above 3,000 rpm",
+        "source_id": "OPERATOR"
+      }
+    }
+  },
+  "INC-V08": {
+    "ok": true,
+    "abnormal_sound": "unknown",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "dirty strainer",
+        "quote": "strainer looked dirty last wk",
+        "source_id": "N-008"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {}
+  },
+  "INC-V09": {
+    "ok": true,
+    "abnormal_sound": "unknown",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [],
+    "independent_confirmation": [
+      {
+        "value": "handheld probe agrees",
+        "quote": "separate handheld probe shows +31C too",
+        "source_id": "N-009"
+      }
+    ],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {}
+  },
+  "INC-V10": {
+    "ok": true,
+    "abnormal_sound": "yes",
+    "leak": "unknown",
+    "smoke": "no",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "rattle",
+        "quote": "Rattle reported after filter cleaning",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "rattle",
+        "quote": "rattle after filter clean",
+        "source_id": "N-010"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "yes",
+        "quote": "Rattle reported after filter cleaning",
+        "source_id": "OPERATOR"
+      },
+      "smoke": {
+        "value": "no",
+        "quote": "no smoke",
+        "source_id": "N-010"
+      }
+    }
+  },
+  "INC-V11": {
+    "ok": true,
+    "abnormal_sound": "unknown",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "cyclical marks",
+        "quote": "faint cyclical marks on parts",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "cyc marks",
+        "quote": "cyc marks after new wheel",
+        "source_id": "N-011"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {}
+  },
+  "INC-V12": {
+    "ok": true,
+    "abnormal_sound": "no",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "unknown",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "no",
+        "quote": "no abnormal sound",
+        "source_id": "OPERATOR"
+      }
+    }
+  },
+  "INC-V13": {
+    "ok": true,
+    "abnormal_sound": "unknown",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "dross",
+        "quote": "Cut edge has dross",
+        "source_id": "OPERATOR"
+      },
+      {
+        "value": "regulator gauge flickers",
+        "quote": "regulator gauge flickers",
+        "source_id": "N-013"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [
+      {
+        "value": "regulator gauge flickers",
+        "quote": "regulator gauge flickers",
+        "source_id": "N-013"
+      }
+    ],
+    "machine_state": "unknown",
+    "evidence": {}
+  },
+  "INC-V14": {
+    "ok": true,
+    "abnormal_sound": "no",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [
+      {
+        "value": "reading differs from handheld",
+        "quote": "reading differs from handheld",
+        "source_id": "N-048"
+      }
+    ],
+    "machine_state": "unknown",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "no",
+        "quote": "no noise",
+        "source_id": "N-014"
+      }
+    }
+  },
+  "INC-V15": {
+    "ok": true,
+    "abnormal_sound": "no",
+    "leak": "unknown",
+    "smoke": "unknown",
+    "interlock_failed": "unknown",
+    "physical_signs": [
+      {
+        "value": "relief valve lifted",
+        "quote": "relief lifted twice",
+        "source_id": "N-015"
+      },
+      {
+        "value": "relief valve cycled",
+        "quote": "Relief valve cycled twice",
+        "source_id": "OPERATOR"
+      }
+    ],
+    "independent_confirmation": [],
+    "independent_readings": [],
+    "sensor_doubt": [],
+    "machine_state": "isolated",
+    "evidence": {
+      "abnormal_sound": {
+        "value": "no",
+        "quote": "no unusual noise",
+        "source_id": "N-024"
+      },
+      "machine_state": {
+        "value": "isolated",
+        "quote": "operator isolated the compressor",
+        "source_id": "OPERATOR"
+      }
+    }
+  }
+}
