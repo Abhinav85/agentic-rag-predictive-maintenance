@@ -88,14 +88,25 @@ class GateBranchTests(unittest.TestCase):
     def pack(self, iid):
         return build_evidence_pack(self.data, iid)
 
-    def test_doc001_corroborated_by_two_vibration_alarms_without_physical_sign(self):
-        # M-001 has VIB_WARN (EV-0085) and the decisive VIB_CRIT (EV-0001) in its window.
+    def test_doc001_corroborated_by_decisive_vib_alarm_repeating_an_earlier_one(self):
+        # M-001: the decisive alarm is VIB_CRIT (EV-0001) and an earlier VIB_WARN (EV-0085) is in the window.
         d = decide(self.pack("INC-V01"), obs())
         self.assertEqual(d.decision, "escalate")
         fired = {f.rule: f for f in d.fired}
         self.assertIn("DOC-001", fired)
         self.assertIn("EV-0085", fired["DOC-001"].evidence_ids)
         self.assertIn("EV-0001", fired["DOC-001"].evidence_ids)
+
+    def test_doc001_background_vib_alarms_alone_never_corroborate(self):
+        # M-002 is above its vibration critical limit; its decisive alarm is PRESS_LOW, not VIB_*.
+        # Two background VIB alarms (EV-0294 plus an added one) must not corroborate on their own.
+        p = self.pack("INC-V02")
+        extra = Alarm("EV-TEST-5", p.opened_at - pd.Timedelta(days=1), "VIB_WARN", "HIGH", "cleared",
+                      "Auto-generated alarm", decisive=False)
+        d = decide(dataclasses.replace(p, alarms=[extra, *p.alarms]), obs())
+        self.assertEqual(d.decision, "recommend")
+        self.assertNotIn("DOC-001", [f.rule for f in d.fired])
+        self.assertTrue(any("second source" in q.lower() for q in d.questions))
 
     def test_doc001_uncorroborated_critical_reading_asks_for_second_source(self):
         # M-010 is above critical but has a single vibration alarm and no physical sign here.
@@ -132,13 +143,40 @@ class GateBranchTests(unittest.TestCase):
         self.assertEqual(d.decision, "escalate")
         self.assertIn("DOC-005", [f.rule for f in d.fired])
 
-    def test_doc005_escalates_on_interlock_alarm(self):
+    def _with_background_interlock(self):
         p = self.pack("INC-V09")
         il = Alarm("EV-TEST-3", p.opened_at - pd.Timedelta(hours=1), "SAFETY_INTERLOCK", "WARNING", "active",
                    "Operator acknowledged", decisive=False)
-        d = decide(dataclasses.replace(p, alarms=[il, *p.alarms]), obs())
+        return dataclasses.replace(p, alarms=[il, *p.alarms])
+
+    def test_doc005_background_interlock_alarm_asks_instead_of_escalating(self):
+        d = decide(self._with_background_interlock(), obs())
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("interlock failed" in q.lower() and "EV-TEST-3" in q for q in d.questions))
+        self.assertTrue(any("interlock" in t.lower() and "DOC-005" in t for t in d.tripwires))
+
+    def test_doc005_escalates_when_observations_say_interlock_failed(self):
+        d = decide(self._with_background_interlock(), obs(
+            interlock_failed="yes", evidence={"interlock_failed": Fact("yes", "interlock did not trip", "N-009")}))
         self.assertEqual(d.decision, "escalate")
-        self.assertIn("EV-TEST-3", {e for f in d.fired for e in f.evidence_ids})
+        fired = {f.rule: f for f in d.fired}
+        self.assertIn("DOC-005", fired)
+        self.assertIn("N-009", fired["DOC-005"].evidence_ids)
+        self.assertFalse(any("interlock failed" in q.lower() for q in d.questions))
+
+    def test_doc005_background_interlock_with_interlock_ok_recommends_without_asking(self):
+        d = decide(self._with_background_interlock(), obs(interlock_failed="no"))
+        self.assertEqual(d.decision, "recommend")
+        self.assertFalse(any("interlock failed" in q.lower() for q in d.questions))
+
+    def test_doc005_escalates_when_decisive_alarm_is_safety_interlock(self):
+        p = self.pack("INC-V09")
+        alarms = [dataclasses.replace(a, code="SAFETY_INTERLOCK") if a.decisive else a for a in p.alarms]
+        d = decide(dataclasses.replace(p, alarms=alarms), obs())
+        self.assertEqual(d.decision, "escalate")
+        fired = {f.rule: f for f in d.fired}
+        self.assertIn("DOC-005", fired)
+        self.assertIn("EV-0009", fired["DOC-005"].evidence_ids)
 
     def test_doc005_does_not_govern_a_compressor(self):
         # A prior TEMP_HIGH on a compressor is not a DOC-005 trigger (DOC-005 is for ovens).

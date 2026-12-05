@@ -9,3 +9,5 @@ langchain-chroma
 langchain-ollama
 langgraph
 pyyaml
+openpyxl
+pytest

@@ -112,18 +112,23 @@ def _pressure_below_min(p: EvidencePack) -> list[str]:
 # ---- rule (a): one function per SOP -------------------------------------------------------
 
 def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
-    """Vibration at or above the machine's own critical limit, plus corroboration
-    (a physical sign, or two or more vibration alarms)."""
+    """Vibration at or above the machine's own critical limit, plus corroboration: a physical sign,
+    or repeat alarms (the decisive alarm is VIB_* and at least one other VIB_* alarm is in the window).
+    Background alarms are never the deciding reason, so they alone never corroborate."""
     vib = p.sensors.get("vibration_mm_s")
     if not _coverage("DOC-001", p.machine_type) or not vib or vib.status != "above_critical":
         return
     signs = [f.source_id for f in o.physical_signs]
+    alarm = _decisive_alarm(p)
     vib_alarms = [a.id for a in p.alarms if ALARM_SIGNAL.get(a.code) == "vibration"]
-    if signs or len(vib_alarms) >= 2:
+    repeat = bool(alarm and ALARM_SIGNAL.get(alarm.code) == "vibration" and len(vib_alarms) >= 2)
+    if signs or repeat:
         d.fired.append(Fired(
             "DOC-001",
             f"Vibration {vib.value:g} mm/s is at or above this machine's critical limit {vib.limit_value:g}, "
-            "corroborated by " + ("a physical sign." if signs else f"{len(vib_alarms)} vibration alarms."),
+            "corroborated by " + ("a physical sign." if signs else
+                                  f"the incident's vibration alarm plus {len(vib_alarms) - 1} other vibration "
+                                  "alarm(s) in the window."),
             _ids([vib.reading_id, vib.limit_id], signs, vib_alarms)))
     else:
         d.questions.append(
@@ -176,9 +181,10 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
     alarm = _decisive_alarm(p)
     before = alarm.ts if alarm else p.opened_at
     prior_runaway = [a.id for a in p.alarms if a.code == "TEMP_HIGH" and not a.decisive and a.ts < before]
-    # No structured "interlock failed" field exists; an interlock alarm on an oven is treated as a
-    # possible failed interlock until a human rules it out (fails closed).
-    interlock = [a.id for a in p.alarms if a.code == "SAFETY_INTERLOCK"]
+    # Failed interlock: the incident's own (decisive) alarm is SAFETY_INTERLOCK, or the observations
+    # say an interlock failed. Background interlock alarms are never the deciding reason; they raise
+    # a question instead.
+    background_interlock = [a.id for a in p.alarms if a.code == "SAFETY_INTERLOCK" and not a.decisive]
     reasons, ids = [], []
     if o.smoke == "yes":
         reasons.append("smoke is reported")
@@ -186,9 +192,16 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
     if prior_runaway:
         reasons.append("an earlier TEMP_HIGH alarm shows repeated runaway heating")
         ids += prior_runaway
-    if interlock:
-        reasons.append("an interlock alarm is recorded (possible failed interlock)")
-        ids += interlock
+    if alarm and alarm.code == "SAFETY_INTERLOCK":
+        reasons.append("the incident's own alarm is a safety interlock")
+        ids.append(alarm.id)
+    if o.interlock_failed == "yes":
+        reasons.append("an interlock failure is reported")
+        ids += _fact_ids(o, "interlock_failed")
+    if background_interlock and o.interlock_failed == "unknown":
+        d.questions.append(f"Has an interlock failed? Background interlock alarm(s) "
+                           f"{', '.join(background_interlock)} are on record.")
+        d.tripwires.append("An interlock failure is confirmed -> immediate escalation (DOC-005).")
     if reasons:
         d.fired.append(Fired("DOC-005", "DOC-005 requires immediate escalation: " + "; ".join(reasons) + ".",
                              _ids(ids)))

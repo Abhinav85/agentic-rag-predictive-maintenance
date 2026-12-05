@@ -15,6 +15,7 @@ class Observations:
     abnormal_sound: str = "unknown"          # yes / no / unknown
     leak: str = "unknown"                    # confirmed / suspected / none / unknown
     smoke: str = "unknown"                   # yes / no / unknown
+    interlock_failed: str = "unknown"        # yes / no / unknown
     physical_signs: list[Fact] = field(default_factory=list)
     independent_confirmation: list[Fact] = field(default_factory=list)
     sensor_doubt: list[Fact] = field(default_factory=list)
