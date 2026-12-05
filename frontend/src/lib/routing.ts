@@ -1,10 +1,11 @@
-export type Route = "home" | "chat" | "dashboard";
+export type Route = "home" | "chat" | "dashboard" | "investigate";
 
 const routes: Record<string, Route> = {
   "": "home",
   "/": "home",
   "/chat": "chat",
   "/dashboard": "dashboard",
+  "/investigate": "investigate",
 };
 
 export function parseHash(): Route {

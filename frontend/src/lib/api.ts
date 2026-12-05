@@ -1,5 +1,7 @@
 import type {
   ChatResponse,
+  IncidentSummary,
+  Investigation,
   MachineHistory,
   MachineStatus,
   MachinesResponse,
@@ -68,6 +70,14 @@ export const api = {
     request<MachineStatus>(`/machines/${encodeURIComponent(machineId)}/status`),
   history: (machineId: string) =>
     request<MachineHistory>(`/machines/${encodeURIComponent(machineId)}/history`),
+  listIncidents: () => request<IncidentSummary[]>("/incidents"),
+  /** Pipeline calls the LLM twice (~4 s, longer if the provider is slow). */
+  investigate: (incident_id: string) =>
+    request<Investigation>(
+      "/investigate",
+      { method: "POST", body: JSON.stringify({ incident_id }) },
+      120_000,
+    ),
 };
 
 export const sleep = (ms: number) =>

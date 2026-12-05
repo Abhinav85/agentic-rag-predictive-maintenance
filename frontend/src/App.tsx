@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { LandingPage } from "@/pages/LandingPage";
 import { ChatPage, type ChatDraft } from "@/pages/ChatPage";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { InvestigatePage } from "@/pages/InvestigatePage";
 import { SPRING } from "@/components/ui";
 
 export default function App() {
@@ -87,6 +88,7 @@ export default function App() {
               onAskAbout={askAbout}
             />
           )}
+          {route === "investigate" && <InvestigatePage />}
         </motion.main>
       </AnimatePresence>
 

@@ -14,6 +14,7 @@ const links: { id: Route; label: string }[] = [
   { id: "home", label: "Overview" },
   { id: "chat", label: "Chat" },
   { id: "dashboard", label: "Dashboard" },
+  { id: "investigate", label: "Investigate" },
 ];
 
 export function Nav({ route, onNavigate, onHowItWorks }: NavProps) {
