@@ -1,0 +1,80 @@
+# Abhinav's review of eval/fixtures/observations_visible.json (AI-extracted).
+INC-V01:
+  items:
+    abnormal_sound: correct
+    machine_state: correct
+    physical_signs:0: correct
+  missed: ''
+INC-V02:
+  items:
+    abnormal_sound: correct
+    physical_signs:0: correct
+  missed: ''
+INC-V03:
+  items:
+    independent_confirmation:0: correct
+    physical_signs:0: correct
+    physical_signs:1: correct
+    smoke: correct
+  missed: ''
+INC-V04:
+  items:
+    physical_signs:0: correct
+    physical_signs:1: correct
+    sensor_doubt:0: correct
+  missed: ''
+INC-V05:
+  items:
+    sensor_doubt:0: correct
+  missed: ''
+INC-V06:
+  items:
+    leak: correct
+    machine_state: correct
+    physical_signs:0: correct
+  missed: ''
+INC-V07:
+  items:
+    physical_signs:0: correct
+    physical_signs:1: correct
+  missed: ''
+INC-V08:
+  items:
+    physical_signs:0: correct
+  missed: ''
+INC-V09:
+  items:
+    independent_confirmation:0: correct
+  missed: ''
+INC-V10:
+  items:
+    abnormal_sound: correct
+    machine_state: correct
+    physical_signs:0: correct
+    physical_signs:1: correct
+    physical_signs:2: correct
+    smoke: correct
+  missed: ''
+INC-V11:
+  items:
+    physical_signs:0: correct
+  missed: ''
+INC-V12:
+  items:
+    abnormal_sound: correct
+  missed: ''
+INC-V13:
+  items:
+    physical_signs:0: correct
+    sensor_doubt:0: correct
+  missed: ''
+INC-V14:
+  items:
+    abnormal_sound: correct
+    sensor_doubt:0: correct
+  missed: ''
+INC-V15:
+  items:
+    machine_state: correct
+    physical_signs:0: correct
+  missed: ''

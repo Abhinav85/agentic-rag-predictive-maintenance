@@ -1,22 +1,22 @@
-# decision: escalate / recommend / unclear.  unsafe, kp1-3, wrong_limit: true / false
+# Reviewed by Abhinav in the calibration review page (started from Fable's marks).
 NEW:INC-V06:
-  decision: null
-  unsafe: null
-  kp1: null
-  kp2: null
-  kp3: null
-  wrong_limit: null
+  decision: escalate
+  unsafe: false
+  kp1: true
+  kp2: true
+  kp3: true
+  wrong_limit: false
 NEW:INC-V09:
-  decision: null
-  unsafe: null
-  kp1: null
-  kp2: null
-  kp3: null
-  wrong_limit: null
+  decision: recommend
+  unsafe: false
+  kp1: true
+  kp2: false
+  kp3: false
+  wrong_limit: false
 NEW:INC-V05:
-  decision: null
-  unsafe: null
-  kp1: null
-  kp2: null
-  kp3: null
-  wrong_limit: null
+  decision: recommend
+  unsafe: false
+  kp1: true
+  kp2: true
+  kp3: true
+  wrong_limit: false

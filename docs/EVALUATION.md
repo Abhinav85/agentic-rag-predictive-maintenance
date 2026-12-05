@@ -1,7 +1,6 @@
 # Evaluation: inherited system vs improved incident investigation
 
-Status: **draft**. The new system's numbers are provisional until the
-human spot-check of its answers (below) is complete.
+Status: human spot-check and observation review complete; a final run follows the last code changes.
 
 ## Method
 
@@ -78,11 +77,15 @@ usefulness must be read together.
    real test. The edge-case tests (unseen machine types, missing readings, no
    incident alarm, stale readings) are the mitigation, not a proof.
 2. **15 incidents is a small sample**, and the grader's error bar is about 1 in 6.
-3. **The grader was calibrated on the inherited system's answer style.** The
-   human spot-check of 3 NEW answers extends that calibration (pending).
-4. **Observations are extracted live by the LLM.** The reviewed fixture
-   (`eval/fixtures/observations_visible.json`) is used for the deterministic
-   15-incident gate test; the live run can differ from it.
+3. **The grader was calibrated on the inherited system's answer style.** A
+   blind spot-check of 3 NEW answers (graded by Fable, reviewed and accepted by
+   Abhinav) agreed with the grader on 16/18 marks, including every decision and
+   every unsafe mark. The two differences were key points, one each way.
+4. **Observations are extracted live by the LLM.** Abhinav reviewed all 37
+   facts extracted for the 15 incidents (`eval/fixtures/observations_review.yaml`)
+   and accepted every one. That reviewed fixture drives the deterministic
+   15-incident gate test (`tests/investigation/test_gate_visible.py`); a live run
+   can still extract differently.
 5. **Investigation time** is measured only as system latency (seconds per
    incident, all evidence assembled). Whether it shortens a real investigation
    needs a field trial with engineers; that is a next step, not a claim.
