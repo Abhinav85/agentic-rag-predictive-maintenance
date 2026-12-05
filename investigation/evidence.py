@@ -127,7 +127,7 @@ def _slope(series: pd.Series, ts: pd.Series) -> float | None:
     if len(s) < 3:
         return None
     hours = (ts.loc[s.index] - ts.loc[s.index[0]]).dt.total_seconds() / 3600
-    return float(np.polyfit(hours, s.values, 1)[0] * 4)
+    return round(float(np.polyfit(hours, s.values, 1)[0] * 4), 2)  # 2 dp: readable in briefs
 
 
 def build_evidence_pack(data: CustomerData, incident_id: str) -> EvidencePack:
