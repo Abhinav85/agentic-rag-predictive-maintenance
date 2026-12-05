@@ -170,3 +170,33 @@ def machine_history(machine_id: str) -> MachineHistory:
         for row in rows.itertuples(index=False)
     ]
     return MachineHistory(machine_id=machine_id, entries=entries)
+
+
+class InvestigateRequest(BaseModel):
+    incident_id: str
+
+
+@app.get("/incidents")
+def incidents() -> list[dict[str, Any]]:
+    from investigation.data import load_customer_data
+
+    return [
+        {
+            "incident_id": row.incident_id,
+            "machine_id": row.machine_id,
+            "opened_at": str(row.opened_at),
+            "trigger": row.trigger,
+            "question": row.customer_question,
+        }
+        for row in load_customer_data().incidents.itertuples()
+    ]
+
+
+@app.post("/investigate")
+def investigate_route(request: InvestigateRequest) -> dict[str, Any]:
+    from investigation.service import investigate, to_json
+
+    try:
+        return to_json(investigate(request.incident_id))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

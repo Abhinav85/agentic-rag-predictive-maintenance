@@ -24,3 +24,6 @@ _archive/
 *.log
 .DS_Store
 .vscode/
+
+# Investigation run log
+logs/
