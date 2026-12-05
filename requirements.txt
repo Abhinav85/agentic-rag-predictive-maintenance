@@ -6,7 +6,10 @@ langchain-core
 langchain-community
 langchain-text-splitters
 langchain-chroma
-langchain-ollama
+langchain-ollama        # inherited /chat stack and evaluate.py (RAGAS), unchanged
+langchain-deepseek      # LLM provider (providers.py)
+chromadb                # local MiniLM embeddings (providers.py)
+numpy
 langgraph
 pyyaml
 openpyxl
