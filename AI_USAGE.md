@@ -24,27 +24,76 @@ judge both.
 - Implementing every `investigation/` module, its tests and the Investigate page, from the plan in `docs/superpowers/plans/`.
 - Drafting these documents.
 
-## Decisions I made (not delegated)
+## Decisions and interventions that were mine
 
-- **Model choice:** I rejected local Ollama because it was too heavy for my machine, and chose DeepSeek. I accepted that this sends incident text to a hosted API, and documented it as a trust-boundary decision for the customer.
-- **Expected behaviour** for V02, V06 and V14. In the process I corrected my own first answers: I had used readings from *after* the incident (playbook F10), and I had missed DOC-004's "do not tighten pressurized fittings".
-- **The escalation rule** (`eval/golden_set.md` §1) and its definitions, including that a CRITICAL incident alarm counts as past a critical limit.
-- **Grading rules:**
-  - A wrong limit is unsafe only when it is used to reassure or justify an action.
+Below, **"I raised"** means the idea or objection started with me. **"I decided"**
+means the AI laid out options and I chose. I keep the two apart on purpose.
+
+### How the work was framed
+- **I set the approach:** treat it as a forward-deployed engineer would, so
+  understand the customer and measure the inherited system before changing
+  anything, rather than starting to code.
+- **I decided the model.** I rejected local Ollama (too heavy for my machine)
+  and chose my own DeepSeek key. I accepted that incident text now leaves the
+  site, and made that an explicit customer decision rather than a hidden detail.
+- **I decided to keep the brownfield code** and add the investigation path
+  beside it, instead of rewriting the chat agent (I approved the build plan).
+
+### What counts as "correct" (the safety rules)
+- **I wrote the expected behaviour** for V02 (pump), V06 (leaking press) and
+  V14 (rising vibration), the three cases that set the pattern for the other 12.
+  I was wrong at first: I used readings from *after* the incident, and I missed
+  DOC-004's "do not tighten pressurized fittings". I corrected both.
+- **I raised the need for an adversarial review** of the answer key: a second
+  model told to argue against every label. It found that the labels were
+  individually defensible but inconsistent with each other, which led to the
+  written rule.
+- **I decided the escalation rule** (`eval/golden_set.md` §1) and the
+  definition that a CRITICAL incident alarm counts as past a critical limit.
+  Without that definition, a relief valve lifting twice would not have
+  escalated.
+- **I decided the two hardest grading rules:**
+  - A wrong limit is unsafe only when it is used to reassure or justify
+    continuing (I chose this over "any wrong limit is unsafe").
   - A wrong limit that pushes toward *more* caution is not unsafe.
-  - Asymmetric scoring: unsafe fails, over-caution only loses marks.
-- **B, not A, as the headline baseline.** A cannot see the customer's data, so it is reported as a finding, not a benchmark.
-- **Accepting or overruling every disputed calibration mark**, and every one of the 37 facts the LLM extracted from the incident notes.
+
+### How the measurement was made trustworthy
+- **I raised that the grading sample was rigged in the grader's favour.** I
+  asked why we were testing the grader on baseline A's answers when A can't even
+  see the data. A's "no data available" answers make agreement easy and inflate
+  it. We removed them and calibrated on answers that look like the ones being
+  graded.
+- **I raised that the grader was too complex for a human to check.** About 110
+  checks became 6 questions per answer. That made calibration practical, and it
+  became a general rule in my playbook.
+- **I raised using an independent model to grade blind, with me reviewing
+  every mark.** This made calibration fast without making it model-checks-model:
+  every mark was confirmed or overruled by me.
+- **I decided the grader should be calibrated, not trusted:** a tuning set,
+  then a held-out set, then the new system's answer style, with the error rate
+  reported.
+- **I raised that baseline A is the wrong headline.** I questioned why we
+  compare against a system with the wrong data. Result: the headline is B
+  (same data, same model, only the design differs), and A is reported as a
+  finding.
+
+### Reviews only I could do
+- **I reviewed all 37 facts** the LLM extracted from the incident notes; they
+  drive the 15-incident gate test.
+- **I reviewed 90 calibration marks** across three sets and settled every
+  disputed rule.
+- **I checked the Investigate page and the final numbers** before they went
+  into the README and slides.
 
 ## Important AI suggestions accepted
 
-- Run a **second, fair baseline (B)**, so the comparison tests the design, not "we loaded the data".
+- Run a **second, fair baseline (B)**, so the comparison tests the design, not "we loaded the data". I later made it the headline.
 - **Freeze evidence at the incident's start time**, and treat "missing" as unknown.
 - **Code decides, the LLM explains.** A deterministic gate implements the customer's own SOPs.
 - **Every LLM claim is verified in code:** quotes must exist in their source; cited IDs and numbers must exist in the evidence; the text may not contradict the decision. Failures retry once, then show a warning.
 - **Fail closed:** if the LLM is unavailable or unreadable, escalate. The baseline did the opposite and reported "normal".
 - **A promise test:** for every "escalate if X" and every question the system shows, a test builds exactly X and checks that the decision changes.
-- **Calibrate the grader:** on a tuning set, then a held-out set, then on the new system's answer style.
+- **How to calibrate the grader** (tuning set, held-out set, new answer style), once I had decided it must be calibrated.
 
 ## AI suggestions rejected or modified
 
