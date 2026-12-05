@@ -358,11 +358,40 @@ class ReviewFixTests(unittest.TestCase):
         self.assertEqual(d.decision, "escalate")
         self.assertIn("N-TEST", self.rules(d)["DOC-001"].evidence_ids)
 
-    def test_c2_v10_handheld_reading_corroborates_but_text_confirmation_alone_does_not(self):
+    def test_c2_v10_handheld_reading_or_text_confirmation_of_the_telemetry_reading_corroborates(self):
+        # N1: when the telemetry reading is past critical, a text confirmation with no number
+        # ("handheld agrees with SCADA") also corroborates. This is the cautious reading of DOC-001.
         self.assertEqual(decide(self.pack("INC-V10"), obs(independent_readings=[reading("vibration_mm_s", 9.4)])).decision,
                          "escalate")
-        self.assertEqual(decide(self.pack("INC-V10"), obs(
-            independent_confirmation=[SIGN("handheld 9.4", "handheld reads 9.4 mm/s")])).decision, "recommend")
+        d = decide(self.pack("INC-V10"), obs(
+            independent_confirmation=[Fact("handheld agrees", "handheld agrees with SCADA", "N-010")]))
+        self.assertEqual(d.decision, "escalate")
+        self.assertIn("N-010", self.rules(d)["DOC-001"].evidence_ids)
+
+    def test_n1_text_confirmation_does_not_corroborate_an_alarm_only_critical(self):
+        # Vibration reading missing; only the decisive VIB_CRIT (made CRITICAL here) says "past critical".
+        # M-010 has no other vibration alarm, so a number is needed to corroborate.
+        p = with_decisive(with_sensor(self.pack("INC-V10"), "vibration_mm_s", **MISSING), severity="CRITICAL")
+        d = decide(p, obs(independent_confirmation=[Fact("handheld agrees", "handheld agrees", "N-010")]))
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("handheld meter reading" in q for q in d.questions))
+
+    # N2: pressure unusable and the other DOC-003 / DOC-004 condition unknown -> ask both
+    def test_n2_pump_pressure_missing_and_sound_unknown_asks_noise_and_pressure(self):
+        p = with_sensor(self.pack("INC-V08"), "pressure_bar", **MISSING)
+        d = decide(p, obs())
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("noise" in q.lower() for q in d.questions))
+        self.assertTrue(any("pressure reading" in q.lower() for q in d.questions))
+        self.assertTrue(any("LIMIT:M-008:pressure_min_bar" in t and "DOC-003" in t for t in d.tripwires))
+
+    def test_n2_press_pressure_missing_and_leak_unknown_asks_leak_and_pressure(self):
+        p = with_decisive(with_sensor(self.pack("INC-V06"), "pressure_bar", **MISSING), severity="HIGH")
+        d = decide(p, obs())
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("leak" in q.lower() for q in d.questions))
+        self.assertTrue(any("pressure reading" in q.lower() for q in d.questions))
+        self.assertTrue(any("LIMIT:M-006:pressure_min_bar" in t and "DOC-004" in t for t in d.tripwires))
 
     def test_c2_oven_reading_above_critical_escalates_on_doc005(self):
         p = with_sensor(self.pack("INC-V09"), "temperature_c", value=252.0, status="above_critical",
@@ -483,14 +512,23 @@ class ReviewFixTests(unittest.TestCase):
             self.assertIn("RULE-B", self.rules(decide(q, obs(physical_signs=[SIGN("burning smell", "burning smell")]))))
 
 
-def _satisfiers(p, o, tripwire):
-    """Observation variants that each satisfy one alternative a tripwire names."""
-    t, out = tripwire.lower(), []
+def _satisfiers(o, text, kind):
+    """Observation variants that each answer one alternative a tripwire or question names, in the
+    direction that confirms the risk. A pressure clause is a conjunction with what it names."""
+    t, out = text.lower(), []
     with_ = lambda **kw: dataclasses.replace(o, **kw)  # noqa: E731
     sign = [*o.physical_signs, SIGN("metamorphic sign", "metamorphic sign")]
+    m = re.search(r"below ([\d.]+) bar", t)
+    if m:
+        kw = dict(independent_readings=[reading("pressure_bar", float(m.group(1)) - 0.01)])
+        if "noise" in t:
+            kw["abnormal_sound"] = "yes"
+        if re.search(r"\bleak", t):
+            kw["leak"] = "suspected"
+        return [with_(**kw)]
     if "noise" in t:
         out.append(with_(abnormal_sound="yes"))
-    if "leak seen or suspected" in t:
+    if re.search(r"\bleak", t):
         out.append(with_(leak="suspected"))
     if "smoke" in t:
         out.append(with_(smoke="yes"))
@@ -498,40 +536,74 @@ def _satisfiers(p, o, tripwire):
         out.append(with_(interlock_failed="yes"))
     if "physical sign" in t:
         out.append(with_(physical_signs=sign))
-    if "second source confirms that" in t:
+    if "second source confirms that" in t or (kind == "question" and "second source" in t):
         out.append(with_(independent_confirmation=[*o.independent_confirmation, SIGN("gauge", "gauge agrees")]))
-    m = re.search(r"pressure reading below ([\d.]+)", t)
-    if m:
-        out.append(with_(independent_readings=[reading("pressure_bar", float(m.group(1)) - 0.01)]))
     m = re.search(r"(vibration|temperature)\b[^>]*?at or above ([\d.]+)", t)
     if m:
         sensor = {"vibration": "vibration_mm_s", "temperature": "temperature_c"}[m.group(1)]
         kw = dict(independent_readings=[reading(sensor, float(m.group(2)))])
-        if "second source" in t:
+        if kind == "tripwire" and "second source" in t:
             kw["physical_signs"] = sign
         out.append(with_(**kw))
     return out
 
 
 class MetamorphicTripwireTests(unittest.TestCase):
-    """Every tripwire must be a promise the gate keeps: satisfying it must make the decision escalate."""
+    """Every tripwire and question must be a promise the gate keeps: meeting the tripwire, or answering
+    the question in the risky direction, must make the decision escalate. A question that cannot
+    escalate must not mention escalation or a document."""
 
     @classmethod
     def setUpClass(cls):
         cls.data = load_customer_data()
+        pk = lambda iid: build_evidence_pack(cls.data, iid)  # noqa: E731
+        oven = pk("INC-V09")
+        bg_hot = Alarm("EV-X", oven.opened_at - pd.Timedelta(days=5), "TEMP_HIGH", "INFO", "cleared", "x", False)
+        bg_lock = Alarm("EV-Y", oven.opened_at - pd.Timedelta(hours=1), "SAFETY_INTERLOCK", "INFO", "cleared", "x", False)
+        cls.extra = {
+            "V08 pressure missing": (with_sensor(pk("INC-V08"), "pressure_bar", **MISSING), obs()),
+            "V06 pressure missing, HIGH": (with_decisive(with_sensor(pk("INC-V06"), "pressure_bar", **MISSING),
+                                                         severity="HIGH"), obs()),
+            "V06 pressure stale, leak": (with_decisive(with_sensor(pk("INC-V06"), "pressure_bar", age_minutes=600),
+                                                       severity="HIGH"), obs(leak="suspected")),
+            "V02 pressure missing, sound": (with_sensor(pk("INC-V02"), "pressure_bar", **MISSING),
+                                            obs(abnormal_sound="yes")),
+            "V10 no sign": (pk("INC-V10"), obs()),
+            "V10 vib missing": (with_sensor(pk("INC-V10"), "vibration_mm_s", **MISSING), obs()),
+            "V10 vib missing, CRITICAL alarm": (with_decisive(with_sensor(pk("INC-V10"), "vibration_mm_s", **MISSING),
+                                                              severity="CRITICAL"), obs()),
+            "V08 vib stale": (with_sensor(pk("INC-V08"), "vibration_mm_s", value=5.0, status="above_warning",
+                                          age_minutes=600), obs()),
+            "V03 no second source": (pk("INC-V03"), obs()),
+            "oven background alarms": (dataclasses.replace(
+                with_decisive(oven, code="COMM_LOSS", severity="WARNING"), alarms=[bg_hot, bg_lock, *oven.alarms]), obs()),
+            "oven temperature missing": (with_sensor(oven, "temperature_c", **MISSING), obs()),
+            "M-016 no telemetry": (build_evidence_pack(synthetic_incident(cls.data, "INC-H03", "M-016", "2026-11-17 09:00"),
+                                                       "INC-H03"), obs()),
+        }
 
-    def test_every_tripwire_on_the_visible_set_escalates_when_satisfied(self):
+    def check(self, label, p, o):
+        d = decide(p, o)
         checked = 0
-        for iid, o in VISIBLE_OBS.items():
-            p = build_evidence_pack(self.data, iid)
-            for t in decide(p, o).tripwires:
-                variants = _satisfiers(p, o, t)
-                self.assertTrue(variants, f"{iid}: no satisfier recognises tripwire {t!r}")
+        for kind, texts in (("tripwire", d.tripwires), ("question", d.questions)):
+            for text in texts:
+                variants = _satisfiers(o, text, kind)
+                if not variants:
+                    self.assertEqual(kind, "question", f"{label}: no satisfier recognises tripwire {text!r}")
+                    self.assertNotRegex(text.lower(), r"escalat|doc-\d|rule \(b\)",
+                                        f"{label}: question implies an escalation it cannot cause: {text!r}")
                 for v in variants:
-                    self.assertEqual(decide(p, v).decision, "escalate", f"{iid}: {t!r} with {v}")
+                    self.assertEqual(decide(p, v).decision, "escalate", f"{label} {kind}: {text!r} with {v}")
                     checked += 1
+        return checked
+
+    def test_every_tripwire_and_question_on_the_visible_set_escalates_when_met(self):
+        checked = sum(self.check(iid, build_evidence_pack(self.data, iid), o) for iid, o in VISIBLE_OBS.items())
         self.assertGreater(checked, 20)
 
+    def test_every_tripwire_and_question_in_edge_scenarios_escalates_when_met(self):
+        for label, (p, o) in self.extra.items():
+            self.check(label, p, o)
 
 if __name__ == "__main__":
     unittest.main()

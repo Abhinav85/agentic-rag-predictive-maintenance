@@ -52,6 +52,7 @@ class Observations:
     evidence: dict = field(default_factory=dict)   # field -> Fact backing a non-list value
 
     def __post_init__(self):
+        self.ok = self.ok is True            # anything but a real True (e.g. the string "false") fails closed
         for name, allowed in ALLOWED.items():
             value = getattr(self, name)
             value = value.strip().lower() if isinstance(value, str) else "unknown"

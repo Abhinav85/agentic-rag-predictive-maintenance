@@ -21,6 +21,11 @@ class ObservationTypeTests(unittest.TestCase):
         o = Observations(ok=True, abnormal_sound=None, leak=1, smoke=float("nan"))
         self.assertEqual((o.abnormal_sound, o.leak, o.smoke), ("unknown",) * 3)
 
+    def test_ok_is_true_only_for_a_real_true(self):
+        for value in ("false", "true", 1, None, "yes"):
+            self.assertIs(Observations(ok=value).ok, False, value)
+        self.assertIs(Observations(ok=True).ok, True)
+
     def test_defaults(self):
         o = Observations(ok=True)
         self.assertEqual(o.interlock_failed, "unknown")

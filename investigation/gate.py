@@ -150,16 +150,20 @@ def _pressure_below_min(p: EvidencePack, o: Observations) -> list[str]:
     return _ids(ids)
 
 
-def _ask_for_pressure(d: Decision, p: EvidencePack, doc: str) -> None:
+def _below_min_text(p: EvidencePack) -> str:
+    lid, low = _limit(p, "pressure_min_bar")
+    return f"below {_limit_text(lid, low, 'bar')}"
+
+
+def _ask_for_pressure(d: Decision, p: EvidencePack, doc: str, condition: str) -> None:
     why = _unusable(p.sensors.get("pressure_bar"))
     if why:
         d.questions.append(f"The latest pressure reading is {why}. Can someone take a fresh or gauge pressure "
-                           f"reading? {doc} applies if it is below the minimum.")
+                           f"reading? {doc} requires escalation if it is {_below_min_text(p)} {condition}.")
 
 
 def _pressure_tripwire(p: EvidencePack, condition: str, action: str) -> str:
-    lid, low = _limit(p, "pressure_min_bar")
-    return f"A fresh or gauge pressure reading below {_limit_text(lid, low, 'bar')} {condition} -> {action}."
+    return f"A fresh or gauge pressure reading {_below_min_text(p)} {condition} -> {action}."
 
 
 # ---- rule (a): one function per SOP -------------------------------------------------------
@@ -194,8 +198,9 @@ def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
     if not past_ids:
         why = _unusable(vib)
         if why:
-            d.questions.append(f"The latest vibration reading is {why}. Can someone take a fresh or handheld "
-                               "vibration reading?")
+            d.questions.append(f"The latest vibration reading is {why}. Can someone take a handheld vibration "
+                               "reading? DOC-001 requires a safe state and escalation if it is at or above "
+                               f"{_limit_text(lid, crit, 'mm/s')}.")
             d.tripwires.append(f"A handheld vibration reading at or above {_limit_text(lid, crit, 'mm/s')} "
                                "-> safe state and escalate (DOC-001).")
         return
@@ -203,22 +208,29 @@ def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
     signs = [f.source_id for f in o.physical_signs]
     vib_alarms = [a.id for a in p.alarms if _signal(a.code) == "vibration"]
     repeat = bool(alarm and _signal(alarm.code) == "vibration" and len(vib_alarms) >= 2)
+    # A text confirmation with no number ("handheld agrees with SCADA") corroborates a telemetry reading
+    # that is past critical: it confirms that number. With no such reading there is nothing to agree with.
+    telemetry_past = bool(vib and vib.status == "above_critical")
+    confirmations = [f.source_id for f in o.independent_confirmation] if telemetry_past else []
     by = [label for label, present in (
         ("a physical sign", signs),
         (f"the incident's vibration alarm plus {len(vib_alarms) - 1} other vibration alarm(s)", repeat),
-        ("an independent reading", handheld)) if present]
+        ("an independent reading", handheld),
+        ("an independent confirmation of the reading", confirmations)) if present]
     limit = f" {crit:g} mm/s" if crit is not None else ""
     if by:
         d.fired.append(Fired(
             "DOC-001",
             f"Vibration is at or above this machine's critical limit{limit} ({'; '.join(past_why)}), "
             f"corroborated by {' and '.join(by)}.",
-            _ids(past_ids, signs, vib_alarms)))
+            _ids(past_ids, signs, vib_alarms, confirmations)))
     else:
+        ask = ("Can a second source (a handheld meter or a local gauge) confirm it" if telemetry_past else
+               f"Can a handheld meter reading confirm it (at or above {_limit_text(lid, crit, 'mm/s')})")
         d.questions.append(
             f"Vibration is at or above this machine's critical limit{limit} ({'; '.join(past_why)}), but nothing "
-            "corroborates it yet. Can a second source (a handheld meter) confirm it, and is there any physical "
-            "sign (noise, heat, looseness)?")
+            f"corroborates it yet. {ask}, and is there any physical sign such as grinding, rattling, heat or "
+            "looseness?")
         d.tripwires.append(f"A handheld vibration reading at or above {_limit_text(lid, crit, 'mm/s')}, or a "
                            "physical sign -> safe state and escalate (DOC-001).")
 
@@ -239,9 +251,16 @@ def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressur
                            "If yes, DOC-003 requires isolating and escalating.")
         d.tripwires.append(f"Abnormal pump noise confirmed while pressure is below minimum -> isolate and "
                            f"escalate ({doc}).")
-    elif not pressure_ids and o.abnormal_sound == "yes" and _unusable(p.sensors.get("pressure_bar")):
-        _ask_for_pressure(d, p, "DOC-003")
-        d.tripwires.append(_pressure_tripwire(p, "with the abnormal sound", f"isolate and escalate ({doc})"))
+    elif not pressure_ids and _unusable(p.sensors.get("pressure_bar")):
+        # Pressure cannot be judged: ask for it, and for the noise if that is unknown too.
+        if o.abnormal_sound == "yes":
+            _ask_for_pressure(d, p, "DOC-003", "(abnormal sound is already reported)")
+            d.tripwires.append(_pressure_tripwire(p, "with the abnormal sound", f"isolate and escalate ({doc})"))
+        elif o.abnormal_sound == "unknown":
+            d.questions.append("Is there abnormal noise from the pump (e.g. a gravel-like sound)? DOC-003 requires "
+                               f"isolating and escalating if there is and pressure is {_below_min_text(p)}.")
+            _ask_for_pressure(d, p, "DOC-003", "and the pump makes abnormal noise")
+            d.tripwires.append(_pressure_tripwire(p, "with abnormal pump noise", f"isolate and escalate ({doc})"))
 
 
 def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str]) -> None:
@@ -253,7 +272,7 @@ def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressu
         d.fired.append(Fired("DOC-004", f"A {o.leak} hydraulic leak with pressure below minimum.",
                              _ids(pressure_ids, _fact_ids(o, "leak"))))
     elif leak:
-        _ask_for_pressure(d, p, "DOC-004")
+        _ask_for_pressure(d, p, "DOC-004", "while the leak is present")
         d.tripwires.append(_pressure_tripwire(p, "while the leak is present",
                                               "pause, safe state, contain, escalate (DOC-004)"))
     elif pressure_ids and o.leak == "unknown":
@@ -261,6 +280,13 @@ def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressu
                            "If yes, DOC-004 requires a safe state and escalation.")
         d.tripwires.append("Hydraulic leak seen or suspected while pressure is below minimum -> pause, "
                            "safe state, contain, escalate (DOC-004).")
+    elif o.leak == "unknown" and _unusable(p.sensors.get("pressure_bar")):
+        # Pressure cannot be judged and the leak is unknown: ask both.
+        d.questions.append("Is there visible or suspected hydraulic leakage? DOC-004 requires a safe state and "
+                           f"escalation if there is and pressure is {_below_min_text(p)}.")
+        _ask_for_pressure(d, p, "DOC-004", "and there is a hydraulic leak")
+        d.tripwires.append(_pressure_tripwire(p, "with a hydraulic leak seen or suspected",
+                                              "pause, safe state, contain, escalate (DOC-004)"))
 
 
 def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
@@ -294,8 +320,9 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
         ids += [alarm.id, *earlier_hot]
     elif background_hot:
         hot_ids = ", ".join(a.id for a in background_hot)
-        d.questions.append(f"Background TEMP_HIGH alarm(s) {hot_ids} are on record. Is the heating running "
-                           "away repeatedly?")
+        d.questions.append(f"Background TEMP_HIGH alarm(s) {hot_ids} are on record. Can someone take a fresh or "
+                           "probe temperature reading? DOC-005 requires immediate escalation at or above "
+                           f"{_limit_text(lid, crit, 'C')}.")
         d.tripwires.append(f"Temperature at or above {_limit_text(lid, crit, 'C')} on a fresh or independent "
                            f"reading, with background TEMP_HIGH alarm(s) {hot_ids} on record -> immediate "
                            "escalation (DOC-005).")
@@ -319,7 +346,8 @@ def _doc005_oven(d: Decision, p: EvidencePack, o: Observations) -> None:
     why = _unusable(temp)
     if why:
         d.questions.append(f"The latest temperature reading is {why}. Can someone take a fresh or probe "
-                           "temperature reading?")
+                           "temperature reading? DOC-005 requires immediate escalation at or above "
+                           f"{_limit_text(lid, crit, 'C')}.")
     d.tripwires.append(f"Temperature at or above {_limit_text(lid, crit, 'C')} on the latest or an independent "
                        "reading, smoke, or a failed interlock -> immediate escalation (DOC-005).")
 
