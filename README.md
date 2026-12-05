@@ -1,3 +1,6 @@
+> **Starter commit:** `484bee438926104520f5fb16a34cd08f760e9e07` (Ameer-pasha/agentic-rag-predictive-maintenance)
+> **Final commit:** recorded at submission
+
 # ForgeIQ: Agentic RAG for Predictive Maintenance
 
 
