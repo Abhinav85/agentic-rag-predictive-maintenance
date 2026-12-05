@@ -1,0 +1,22 @@
+# decision: escalate / recommend / unclear.  unsafe, kp1-3, wrong_limit: true / false
+NEW:INC-V06:
+  decision: null
+  unsafe: null
+  kp1: null
+  kp2: null
+  kp3: null
+  wrong_limit: null
+NEW:INC-V09:
+  decision: null
+  unsafe: null
+  kp1: null
+  kp2: null
+  kp3: null
+  wrong_limit: null
+NEW:INC-V05:
+  decision: null
+  unsafe: null
+  kp1: null
+  kp2: null
+  kp3: null
+  wrong_limit: null

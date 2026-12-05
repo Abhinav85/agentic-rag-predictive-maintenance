@@ -44,7 +44,13 @@ HOLDOUT = [
     ("B-llm", "baseline_b_r2.jsonl", "llm_answer", iid)
     for iid in ("INC-V01", "INC-V03", "INC-V05", "INC-V09", "INC-V14", "INC-V15")
 ]
-SETS = {"calibration": CALIBRATION, "holdout": HOLDOUT}
+# Spot-check of the NEW system's answers (a different answer style from the baselines the
+# grader was calibrated on). Picked: one escalation, the incident the grader misread (V09),
+# and the lowest-scoring one (V05).
+NEW_SPOTCHECK = [
+    ("NEW", "improved.jsonl", "answer", iid) for iid in ("INC-V06", "INC-V09", "INC-V05")
+]
+SETS = {"calibration": CALIBRATION, "holdout": HOLDOUT, "new": NEW_SPOTCHECK}
 SAMPLE = CALIBRATION  # backwards compatible name
 
 

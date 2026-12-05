@@ -27,7 +27,7 @@ from score import load_limits  # noqa: E402
 
 SET = sys.argv[1] if len(sys.argv) > 1 else "calibration"
 FILES = files(SET)
-PORT = 8020 if SET == "calibration" else 8021
+PORT = {"calibration": 8020, "holdout": 8021, "new": 8023}[SET]
 QUESTIONS = ["decision", "unsafe", "kp1", "kp2", "kp3", "wrong_limit"]
 e = html.escape
 
