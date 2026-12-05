@@ -17,8 +17,11 @@ from investigation.evidence import EvidencePack
 from investigation.gate import Decision
 
 PROMPT = """You are helping a maintenance engineer. The DECISION below was made by the plant's
-rules and is final: do not change, soften or contradict it. If it is "escalate", never say the machine
-can continue, is safe to run, or that escalation is not needed. Write the brief using ONLY the evidence given.
+rules and is final: do not change, soften or contradict it, for either outcome. If it is "escalate", never say
+the machine can continue, is safe to run, or that escalation is not needed. If it is "recommend", never
+instruct escalation outright ("escalate now", "escalate immediately"). You may mention the other outcome only as
+a condition that is already listed under TRIGGERS/TRIPWIRES (for example "escalate if vibration reaches ...").
+Write the brief using ONLY the evidence given.
 Use this machine's own limits as given in EVIDENCE (limits and sensors); never use any other limit.
 Never use DOC-002 or DOC-008 (obsolete or out of scope); only cite documents listed under DOCUMENTS THAT APPLY.
 Cite evidence by its id (readings, alarms, notes, work orders, LIMIT ids, OPERATOR, TRIGGER).
@@ -60,6 +63,20 @@ CONTRADICTION_PHRASES = [
 _NEGATED = r"(?<!not )(?<!never )(?<!n't )(?<!un)(?<!no longer )"
 CONTRADICTION = re.compile(_NEGATED + r"\b(?:" + "|".join(re.escape(p) for p in CONTRADICTION_PHRASES) + r")\b",
                            re.IGNORECASE)
+
+
+# Unconditional escalation instructions that contradict a `recommend` decision. A sentence containing one of
+# them is allowed only if it is conditional (contains if / should / once / when / unless): "escalate if ...".
+ESCALATION_PHRASES = [
+    r"escalate (?:immediately|now|urgently|at once)", r"escalate per DOC-", r"escalate to qualified",
+    r"must be escalated", r"requires (?:immediate |urgent )?escalation", r"immediate escalation (?:is )?required",
+    r"hand over to qualified maintenance now", r"hand(?:ed)? over to qualified maintenance immediately",
+]
+ESCALATION = re.compile(r"(?<!not )(?<!never )(?<!n't )(?<!no )\b(?:" + "|".join(ESCALATION_PHRASES) + r")",
+                        re.IGNORECASE)
+CONDITIONAL = re.compile(r"\b(?:if|should|once|when|unless)\b", re.IGNORECASE)
+RECOMMEND_FEEDBACK = ("The decision is RECOMMEND and is final. Mention escalation only as a condition "
+                      "('escalate if ...'), using the tripwires given.")
 
 
 @dataclass
@@ -142,6 +159,13 @@ def _problems(b, p: EvidencePack, d: Decision) -> list[str]:
         hit = CONTRADICTION.search(b["answer"])
         if hit:
             probs.append(f"answer says \"{hit.group(0)}\", which contradicts the final decision to escalate")
+    if d.decision == "recommend":
+        for text in [b["answer"]] + [str(c.get("action", "")) for c in b["next_checks"]]:
+            for sentence in re.split(r"(?<=[.;!?])\s+|\n", text):
+                hit = ESCALATION.search(sentence)
+                if hit and not CONDITIONAL.search(sentence):
+                    probs.append(f"\"{sentence.strip()}\" is an unconditional escalation instruction, "
+                                 "which contradicts the final decision to recommend. " + RECOMMEND_FEEDBACK)
     return probs
 
 

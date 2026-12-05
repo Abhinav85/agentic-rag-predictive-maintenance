@@ -126,6 +126,57 @@ class BriefTests(unittest.TestCase):
         b, _ = self.run_brief([reply("The machine can continue with monitoring.", ["WO-2026001"])], self.recommend)
         self.assertTrue(b.verified, b.problems)
 
+    # ---- contradiction check, recommend direction (INC-V09 regression) ------------------
+    def v09(self, replies):
+        data = load_customer_data()
+        pack = build_evidence_pack(data, "INC-V09")
+        d = Decision("recommend", governing_docs=["DOC-005"], tripwires=["Temperature at or above 245 C"])
+        llm = StubLLM(replies)
+        return write_brief(pack, d, llm), llm
+
+    def reply_v09(self, answer, action="Confirm with an independent probe"):
+        return json.dumps({"answer": answer, "uncertainties": [], "citations": ["DOC-005"],
+                           "next_checks": [{"action": action, "why": "DOC-005", "evidence_ids": ["DOC-005"]}]})
+
+    def test_recommend_with_unconditional_escalation_retries_and_recovers(self):
+        bad = self.reply_v09("Escalate immediately because the TEMP_HIGH alarm EV-0009 is active.",
+                             "Escalate immediately per DOC-005")
+        good = self.reply_v09("Quarantine product. Escalate if temperature reaches 245 C.")
+        b, llm = self.v09([bad, good])
+        self.assertTrue(b.verified, b.problems)
+        self.assertEqual(len(llm.prompts), 2)
+        self.assertIn("The decision is RECOMMEND and is final", llm.prompts[1])
+        self.assertIn("escalate if", llm.prompts[1])
+
+    def test_recommend_two_bad_replies_unverified_with_problem(self):
+        bad = self.reply_v09("Probe it.", "Escalate immediately per DOC-005")
+        b, _ = self.v09([bad, bad])
+        self.assertFalse(b.verified)
+        self.assertIn("unconditional escalation", " ".join(b.problems))
+        self.assertIn("Escalate immediately per DOC-005", " ".join(b.problems))
+
+    def test_recommend_unconditional_phrases_flagged(self):
+        for phrase in ("Escalate now.", "The batch must be escalated.", "This requires immediate escalation.",
+                       "Escalate per DOC-005.", "Hand over to qualified maintenance now."):
+            b, _ = self.v09([self.reply_v09(phrase)] * 2)
+            self.assertFalse(b.verified, phrase)
+
+    def test_recommend_conditional_escalation_not_flagged(self):
+        for phrase in ("Escalate if temperature reaches 245 C.", "Operators should escalate immediately when "
+                       "smoke appears.", "Escalate now unless the probe disagrees.",
+                       "Once confirmed it must be escalated.", "No immediate escalation is required."):
+            b, _ = self.v09([self.reply_v09(phrase)])
+            self.assertTrue(b.verified, (phrase, b.problems))
+
+    def test_escalate_decision_may_say_escalate_immediately(self):
+        b, _ = self.run_brief([reply("Escalate immediately.", ["WO-2026001"])])
+        self.assertTrue(b.verified, b.problems)
+
+    def test_prompt_forbids_changing_decision_either_way(self):
+        _, llm = self.run_brief([reply("Do not restart.", ["WO-2026001"])])
+        self.assertIn("for either outcome", llm.prompts[0])
+        self.assertIn("only as", llm.prompts[0])
+
     # ---- retry / robustness -----------------------------------------------------------
     def test_retry_can_succeed(self):
         b, llm = self.run_brief([reply("Vibration 12.4.", ["WO-2026001"]), reply("Vibration 9.88.", ["WO-2026001"])])
