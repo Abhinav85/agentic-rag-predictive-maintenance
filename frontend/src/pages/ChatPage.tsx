@@ -592,7 +592,7 @@ export function ChatPage({
             Chat with the agent
           </h1>
           <p className="mt-1.5 font-mono text-[11px] text-slate-500">
-            thread {threadId.slice(0, 8)} · llama3.2 local · grounded by tools
+            thread {threadId.slice(0, 8)} · DeepSeek · grounded by tools
           </p>
         </div>
         <div className="flex items-center gap-3">

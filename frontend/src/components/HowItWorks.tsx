@@ -46,8 +46,8 @@ const tools = [
 const stack = [
   "FastAPI",
   "LangGraph",
-  "Ollama · llama3.2",
-  "nomic-embed-text",
+  "DeepSeek (hosted API)",
+  "MiniLM embeddings (local)",
   "Chroma",
   "React + Vite",
 ];

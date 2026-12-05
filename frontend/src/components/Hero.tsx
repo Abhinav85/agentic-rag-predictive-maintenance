@@ -119,7 +119,7 @@ export function Hero({ onStartChat, onDashboard, onHowItWorks }: HeroProps) {
             <span className="text-slate-600" aria-hidden="true">
               ·
             </span>
-            <span className="text-slate-400">LangGraph + Ollama + FastAPI</span>
+            <span className="text-slate-400">LangGraph + DeepSeek + FastAPI</span>
           </span>
         </motion.div>
 
@@ -167,9 +167,10 @@ export function Hero({ onStartChat, onDashboard, onHowItWorks }: HeroProps) {
           variants={item}
           className="hero-copy mt-6 max-w-2xl text-balance text-base leading-relaxed text-slate-400 md:text-lg"
         >
-          A local LangGraph agent that grounds every answer in real maintenance
-          records, live sensor values, and failure thresholds — running on
-          Llama&nbsp;3.2 via Ollama. No API keys; nothing leaves the floor.
+          A LangGraph agent that grounds every answer in real maintenance
+          records, live sensor values, and failure thresholds. Language steps
+          use DeepSeek&apos;s hosted API, so incident text leaves the site;
+          decisions are made by local rules.
         </motion.p>
 
         {/* buttons */}

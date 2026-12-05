@@ -56,7 +56,7 @@ export function Nav({ route, onNavigate, onHowItWorks }: NavProps) {
               Agentic RAG
             </span>
             <span className="block font-mono text-[10px] tracking-wide text-slate-500">
-              local inference
+              rules decide · LLM explains
             </span>
           </span>
         </button>

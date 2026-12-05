@@ -100,6 +100,10 @@ function DecisionBanner({ data }: { data: Investigation }) {
           ? "ESCALATE: safe state and hand over to qualified maintenance"
           : "RECOMMEND: actions below, no escalation required now"}
       </p>
+      {/* Name the incident in the banner so a decision can never be read against the wrong one. */}
+      <p className="mt-1 text-sm font-semibold opacity-80">
+        {data.pack.incident_id} · {data.pack.machine_id} ({data.pack.machine_type})
+      </p>
       {decision.fired.length > 0 ? (
         <ul className="mt-4 space-y-3">
           {decision.fired.map((f) => (
@@ -190,10 +194,18 @@ function SensorRow({ s }: { s: SensorStatus }) {
           </span>
         )}
       </td>
+      <td className="py-2 pr-3 tabular-nums">{fmtTrend(s.slope_per_4h, meta.unit)}</td>
       <td className="py-2 pr-3 tabular-nums">{s.ts ?? "missing"}</td>
       <td className="py-2 tabular-nums">{fmtAge(s.age_minutes)}</td>
     </tr>
   );
+}
+
+// Trend over the last few readings, per 4 h (the telemetry cadence). Null = too few readings.
+function fmtTrend(slope: number | null, unit: string): string {
+  if (slope === null || slope === undefined) return "n/a";
+  if (Math.abs(slope) < 0.005) return "flat";
+  return `${slope > 0 ? "▲ +" : "▼ "}${slope.toFixed(2)} ${unit} / 4 h`;
 }
 
 function SensorTable({ data }: { data: Investigation }) {
@@ -208,6 +220,7 @@ function SensorTable({ data }: { data: Investigation }) {
               <th className="pb-2 pr-3 font-medium">Value</th>
               <th className="pb-2 pr-3 font-medium">Status</th>
               <th className="pb-2 pr-3 font-medium">Limit</th>
+              <th className="pb-2 pr-3 font-medium">Trend</th>
               <th className="pb-2 pr-3 font-medium">Reading time</th>
               <th className="pb-2 font-medium">Age at incident</th>
             </tr>
@@ -381,7 +394,12 @@ export function InvestigatePage() {
           <span className="mb-1 block font-medium">Incident</span>
           <select
             value={selected}
-            onChange={(e) => setSelected(e.target.value)}
+            onChange={(e) => {
+              // A result must never sit next to a different selected incident.
+              setSelected(e.target.value);
+              setResult(null);
+              setError(null);
+            }}
             disabled={!incidents || loading}
             className="w-full rounded-lg border border-white/20 bg-white/40 px-3 py-2.5 text-sm text-slate-100"
           >

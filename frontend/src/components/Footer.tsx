@@ -10,8 +10,8 @@ export function Footer() {
             <Workflow className="size-3 text-slate-400" strokeWidth={1.8} />
           </span>
           <p className="font-mono text-xs text-slate-500">
-            Agentic RAG — FastAPI · LangGraph · Ollama (llama3.2) · Chroma ·
-            nomic-embed-text
+            Agentic RAG — FastAPI · LangGraph · DeepSeek API · Chroma ·
+            MiniLM (local)
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -20,7 +20,7 @@ export function Footer() {
           </span>
           <span className="hidden text-slate-700 md:inline">·</span>
           <span className="font-mono text-[11px] text-slate-500">
-            fully on-prem — no API keys
+            LLM: hosted DeepSeek API (text leaves site)
           </span>
         </div>
       </div>

@@ -8,7 +8,7 @@ import type {
 } from "./types";
 
 /**
- * The FastAPI backend runs locally (FastAPI + LangGraph + Ollama).
+ * The FastAPI backend runs locally (FastAPI + LangGraph; LLM via the DeepSeek API).
  * Override with VITE_API_URL when deploying.
  */
 export const API_BASE: string =
