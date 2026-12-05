@@ -1,5 +1,10 @@
-# investigation/observations.py (types only for now; extraction added in Task 4)
+# investigation/observations.py: observation types plus quote-verified LLM extraction.
+import json
+import re
+import sys
 from dataclasses import dataclass, field
+
+from investigation.evidence import EvidencePack
 
 # Allowed values for each scalar field. Anything else (wrong case is fixed first) becomes "unknown",
 # so an unexpected word such as "active" can never be read as a definite answer.
@@ -57,3 +62,152 @@ class Observations:
             value = getattr(self, name)
             value = value.strip().lower() if isinstance(value, str) else "unknown"
             setattr(self, name, value if value in allowed else "unknown")
+
+
+PROMPT = """Extract facts from these maintenance texts. Use ONLY what the texts say.
+For every field you fill, give a SHORT VERBATIM quote and the source_id it came from.
+If a text does not say it, use "unknown" (or an empty list).
+
+TEXTS:
+{texts}
+
+Return JSON only:
+{{"abnormal_sound": {{"value": "yes|no|unknown", "quote": "", "source_id": ""}},
+  "leak": {{"value": "confirmed|suspected|none|unknown", "quote": "", "source_id": ""}},
+  "smoke": {{"value": "yes|no|unknown", "quote": "", "source_id": ""}},
+  "interlock_failed": {{"value": "yes|no|unknown", "quote": "", "source_id": ""}},
+  "machine_state": {{"value": "running|stopped|paused|isolated|unknown", "quote": "", "source_id": ""}},
+  "physical_signs": [{{"value": "short name e.g. grinding, rattle, hot smell, relief valve lifted", "quote": "", "source_id": ""}}],
+  "independent_confirmation": [{{"value": "e.g. handheld probe agrees", "quote": "", "source_id": ""}}],
+  "independent_readings": [{{"sensor": "vibration_mm_s|temperature_c|pressure_bar|rpm", "value": 0.0, "quote": "", "source_id": ""}}],
+  "sensor_doubt": [{{"value": "e.g. reading differs from handheld", "quote": "", "source_id": ""}}]}}
+
+"interlock_failed" is "yes" only if a text says an interlock failed or did not act.
+"independent_readings" are absolute values from a handheld meter, probe or local gauge (not differences such as
+"+31C" over target); the quote must contain the number.
+"""
+SCALARS = ["abnormal_sound", "leak", "smoke", "interlock_failed", "machine_state"]
+LISTS = ["physical_signs", "independent_confirmation", "sensor_doubt"]
+READING_SENSORS = ("vibration_mm_s", "temperature_c", "pressure_bar", "rpm")
+
+# A number in free text: optional sign, then digits with optional thousands separators and decimals.
+# Not inside a word or identifier ("P-101", "pump2").
+_NUMBER = re.compile(r"(?<![\w.])(?<!\w-)([+\-\u00b1\u2212])?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
+# Words right after a number that make it a difference or threshold rather than a reading.
+_RELATIVE_AFTER = re.compile(
+    r"^\s*[a-zA-Z/%\u00b0]{0,6}\s+(over|above|under|below|higher|lower|more|less|up|down|off|difference|delta|from|beyond)\b",
+    re.I)
+
+
+def _absolute_numbers(quote: str) -> list[float]:
+    """Numbers in the quote that can be absolute readings: no +/- sign marking a difference, and not
+    followed by 'over/above/...' wording. A leading '-' is kept as a negative absolute value."""
+    out = []
+    for m in _NUMBER.finditer(quote):
+        sign, whole, frac = m.group(1), m.group(2), m.group(3) or ""
+        if sign in ("+", "\u00b1"):
+            continue
+        if _RELATIVE_AFTER.match(quote[m.end():]):
+            continue
+        value = float(whole.replace(",", "") + frac)
+        out.append(-value if sign in ("-", "\u2212") else value)
+    return out
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", str(s or "")).strip().lower()
+
+
+def _sources(p: EvidencePack) -> dict[str, str]:
+    src = {"OPERATOR": p.operator_report, "TRIGGER": p.trigger}
+    src.update({n.id: n.text for n in p.notes})
+    return src
+
+
+def _verified(item, sources: dict) -> Fact | None:
+    """A Fact only if its quote is found (whitespace/case-insensitive) in the cited source text."""
+    if not isinstance(item, dict):
+        return None
+    quote, sid = item.get("quote", ""), item.get("source_id", "")
+    if not isinstance(quote, str) or not isinstance(sid, str):
+        return None
+    q = _norm(quote).strip(" .\"'")
+    if q and sid in sources and q in _norm(sources[sid]):
+        return Fact(value=str(item.get("value", "")), quote=quote, source_id=sid)
+    return None
+
+
+def _verified_reading(item, sources: dict) -> IndependentReading | None:
+    """Keep a reading only if its quote is in the cited source and the quote contains the number
+    as an absolute value (not '+31C' or '31C above target')."""
+    fact = _verified(item, sources)
+    if fact is None:
+        return None
+    try:
+        reading = IndependentReading(item.get("sensor", ""), item.get("value"), fact.quote, fact.source_id)
+    except (TypeError, ValueError):
+        return None
+    if reading.sensor not in READING_SENSORS or reading.value != reading.value \
+            or reading.value not in _absolute_numbers(fact.quote):
+        return None
+    return reading
+
+
+def _ask(llm, prompt: str) -> dict | None:
+    """Up to 3 tries for a JSON object; None if every reply is unusable."""
+    for _ in range(3):
+        content = str(llm.invoke(prompt).content).strip()
+        content = re.sub(r"^```(json)?|```$", "", content, flags=re.M).strip()
+        try:
+            raw = json.loads(content)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(raw, dict):
+            return raw
+    return None
+
+
+def extract_observations(p: EvidencePack, llm) -> Observations:
+    sources = _sources(p)
+    texts = "\n".join(f"[{k}] {v}" for k, v in sources.items())
+    raw = _ask(llm, PROMPT.format(texts=texts))
+    if raw is None:
+        return Observations(ok=False)
+    # Build all fields first and construct once, so Observations.__post_init__ normalises the scalars
+    # (lowercase; anything outside the allowed set -> "unknown"). Do not setattr after construction.
+    kw, evidence = {}, {}
+    for f in SCALARS:
+        fact = _verified(raw.get(f), sources)
+        if fact:
+            kw[f] = fact.value
+            evidence[f] = fact
+    for f in LISTS:
+        items = raw.get(f)
+        kw[f] = [x for x in (_verified(i, sources) for i in (items if isinstance(items, list) else [])) if x]
+    items = raw.get("independent_readings")
+    kw["independent_readings"] = [r for r in (_verified_reading(i, sources)
+                                              for i in (items if isinstance(items, list) else [])) if r]
+    o = Observations(ok=True, evidence=evidence, **kw)
+    # Only keep evidence for values that survived normalisation.
+    o.evidence = {f: fact for f, fact in evidence.items() if getattr(o, f) != "unknown"}
+    return o
+
+
+def _write_fixture() -> None:
+    from dataclasses import asdict
+    from pathlib import Path
+
+    from investigation.data import load_customer_data
+    from investigation.evidence import build_evidence_pack
+    from providers import get_chat_model
+
+    data, llm, out = load_customer_data(), get_chat_model(), {}
+    for iid in data.incidents.incident_id:
+        out[iid] = asdict(extract_observations(build_evidence_pack(data, iid), llm))
+    path = Path(__file__).resolve().parents[1] / "eval" / "fixtures" / "observations_visible.json"
+    path.write_text(json.dumps(out, indent=2))
+    print(f"wrote {path}")
+
+
+if __name__ == "__main__" and "--write-fixture" in sys.argv:
+    _write_fixture()
