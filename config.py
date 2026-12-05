@@ -25,3 +25,6 @@ MAINTENANCE_CSV = DATA_DIR / "maintenance_logs.csv"
 # were ever ingested. These are picked up when present.
 EXTRA_CORPUS_CSVS = [DATA_DIR / "technician_notes.csv", DATA_DIR / "manuals_sops.csv"]
 GLOBAL_THRESHOLDS_JSON = DATA_DIR / "global_thresholds.json"
+
+WORKBOOK = ROOT / os.getenv("FORGEIQ_WORKBOOK", "data/customer/workbook.xlsx")
+SOP_APPLICABILITY = ROOT / "investigation" / "sop_applicability.yaml"
