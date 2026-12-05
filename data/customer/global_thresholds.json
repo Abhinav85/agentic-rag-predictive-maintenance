@@ -1,0 +1,9 @@
+{
+  "thresholds": {
+    "vibration_mm_s": 8.05,
+    "temperature_c": 87.5,
+    "pressure_bar": 7.0,
+    "rpm": 1775.0
+  },
+  "_derivation": "fleet median of Machine_Master critical/max limits; one set for all machines (inherited design)"
+}

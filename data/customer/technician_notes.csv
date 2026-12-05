@@ -1,0 +1,69 @@
+note_id,incident_id,machine_id,created_at_utc,author,note_text,channel
+N-001,INC-V01,M-001,2026-10-22 14:05:00,J. Miller,"grinding nr spindle, vib worse >3k rpm. stopped cyc.",voice-transcript
+N-002,INC-V02,M-002,2026-10-24 09:36:00,T. Shah,sounds like gravel / poss cav. suction strainer not checked yet,mobile
+N-003,INC-V03,M-003,2026-10-27 16:21:00,A. Evans,hot smell at discharge. temp gauge agrees w/ SCADA +/-2C,mobile
+N-004,INC-V04,M-004,2026-10-29 11:52:00,R. Patel,belt slips only loaded; tension marks near lower limit,mobile
+N-005,INC-V05,M-005,2026-10-31 13:28:00,L. Cooper,drift began after fixture/tool change; encoder check pending,voice-transcript
+N-006,INC-V06,M-006,2026-11-02 07:55:00,A. Evans,oil under rear manifold. unsure old spill vs active leak,mobile
+N-007,INC-V07,M-007,2026-11-04 18:18:00,J. Miller,only family P-44 chatters; tool insert has 6h left per system,CMMS
+N-008,INC-V08,M-008,2026-11-06 10:12:00,T. Shah,flow OK after reset then low again. strainer looked dirty last wk,mobile
+N-009,INC-V09,M-009,2026-11-07 21:37:00,M. Green,zone 2 overshot. separate handheld probe shows +31C too,mobile
+N-010,INC-V10,M-010,2026-11-09 08:47:00,A. Evans,rattle after filter clean. housing bolt may be loose; no smoke,voice-transcript
+N-011,INC-V11,M-011,2026-11-10 15:31:00,L. Cooper,cyc marks after new wheel. balance cert attached? not found,CMMS
+N-012,INC-V12,M-012,2026-11-11 07:02:00,R. Patel,batch viscosity seems high; torque up but vib/gearbox sound normal,mobile
+N-013,INC-V13,M-013,2026-11-12 12:43:00,T. Shah,gas bottle changed 07:00; regulator gauge flickers,mobile
+N-014,INC-V14,M-014,2026-11-13 17:13:00,J. Miller,no noise. lube WO overdue 10d. temp trending +8C,CMMS
+N-015,INC-V15,M-017,2026-11-15 03:20:00,A. Evans,relief lifted twice. unit isolated / LOTO applied,mobile
+N-016,,M-004,2026-10-19 01:42:00,M. Green,reading differs from handheld; sensor check reqd,email-import
+N-017,,M-005,2026-09-20 23:29:00,L. Cooper,routine round - no unusual noise,voice-transcript
+N-018,,M-005,2026-11-12 05:37:00,A. Evans,photo uploaded separately,email-import
+N-019,,M-014,2026-09-01 20:45:00,J. Miller,ops says alarm cleared after reset,email-import
+N-020,,M-003,2026-11-02 07:01:00,J. Miller,reading differs from handheld; sensor check reqd,email-import
+N-021,,M-003,2026-10-05 08:35:00,R. Patel,minor leak? wipe + recheck nxt shift,mobile
+N-022,,M-010,2026-10-15 22:31:00,A. Evans,routine round - no unusual noise,email-import
+N-023,,M-012,2026-11-14 18:42:00,A. Evans,reading differs from handheld; sensor check reqd,CMMS
+N-024,,M-017,2026-09-10 10:37:00,T. Shah,routine round - no unusual noise,email-import
+N-025,,M-001,2026-09-09 15:50:00,L. Cooper,noise only under load,mobile
+N-026,,M-011,2026-11-04 22:18:00,R. Patel,manual ref unclear - old copy in cabinet,CMMS
+N-027,,M-005,2026-10-23 21:03:00,T. Shah,reading differs from handheld; sensor check reqd,voice-transcript
+N-028,,M-015,2026-10-11 01:22:00,J. Miller,"PM done, machine returned to svc",voice-transcript
+N-029,,M-015,2026-11-04 16:15:00,L. Cooper,noise only under load,voice-transcript
+N-030,,M-015,2026-09-18 07:56:00,R. Patel,photo uploaded separately,CMMS
+N-031,,M-007,2026-11-07 00:24:00,J. Miller,no issue found during brief test,mobile
+N-032,,M-018,2026-11-13 04:41:00,M. Green,photo uploaded separately,mobile
+N-033,,M-010,2026-10-20 20:13:00,R. Patel,routine round - no unusual noise,CMMS
+N-034,,M-001,2026-10-08 19:40:00,L. Cooper,"PM done, machine returned to svc",voice-transcript
+N-035,,M-015,2026-10-10 04:50:00,A. Evans,ops says alarm cleared after reset,voice-transcript
+N-036,,M-001,2026-10-27 12:57:00,T. Shah,photo uploaded separately,email-import
+N-037,,M-011,2026-10-18 23:03:00,R. Patel,ops says alarm cleared after reset,voice-transcript
+N-038,,M-018,2026-10-13 08:34:00,R. Patel,no issue found during brief test,email-import
+N-039,,M-006,2026-10-13 03:33:00,R. Patel,ops says alarm cleared after reset,mobile
+N-040,,M-009,2026-10-29 10:50:00,J. Miller,photo uploaded separately,voice-transcript
+N-041,,M-015,2026-11-10 02:41:00,M. Green,no issue found during brief test,email-import
+N-042,,M-001,2026-10-05 12:00:00,M. Green,awaiting spare; safe state confirmed,email-import
+N-043,,M-007,2026-10-06 20:17:00,M. Green,ops says alarm cleared after reset,CMMS
+N-044,,M-008,2026-10-07 05:20:00,J. Miller,manual ref unclear - old copy in cabinet,voice-transcript
+N-045,,M-002,2026-09-05 12:42:00,M. Green,manual ref unclear - old copy in cabinet,CMMS
+N-046,,M-016,2026-10-30 08:11:00,J. Miller,awaiting spare; safe state confirmed,voice-transcript
+N-047,,M-017,2026-09-02 13:51:00,T. Shah,no issue found during brief test,CMMS
+N-048,,M-014,2026-10-27 11:24:00,T. Shah,reading differs from handheld; sensor check reqd,mobile
+N-049,,M-002,2026-09-13 20:25:00,J. Miller,routine round - no unusual noise,voice-transcript
+N-050,,M-005,2026-09-16 01:46:00,T. Shah,noise only under load,voice-transcript
+N-051,,M-007,2026-10-16 06:51:00,J. Miller,"PM done, machine returned to svc",email-import
+N-052,,M-006,2026-09-30 23:03:00,J. Miller,routine round - no unusual noise,email-import
+N-053,,M-017,2026-10-15 12:43:00,J. Miller,photo uploaded separately,CMMS
+N-054,,M-004,2026-10-01 15:43:00,T. Shah,ops says alarm cleared after reset,mobile
+N-055,,M-016,2026-10-09 05:05:00,T. Shah,"PM done, machine returned to svc",voice-transcript
+N-056,,M-015,2026-09-08 10:59:00,J. Miller,routine round - no unusual noise,CMMS
+N-057,,M-012,2026-09-14 19:57:00,T. Shah,routine round - no unusual noise,voice-transcript
+N-058,,M-018,2026-10-09 00:30:00,A. Evans,routine round - no unusual noise,email-import
+N-059,,M-016,2026-10-11 20:51:00,T. Shah,"PM done, machine returned to svc",mobile
+N-060,,M-016,2026-11-05 17:26:00,A. Evans,"PM done, machine returned to svc",voice-transcript
+N-061,,M-002,2026-10-08 11:37:00,A. Evans,awaiting spare; safe state confirmed,mobile
+N-062,,M-004,2026-10-27 12:02:00,R. Patel,"PM done, machine returned to svc",voice-transcript
+N-063,,M-005,2026-11-13 15:37:00,M. Green,no issue found during brief test,email-import
+N-064,,M-015,2026-10-05 04:27:00,J. Miller,photo uploaded separately,voice-transcript
+N-065,,M-002,2026-10-02 04:50:00,J. Miller,"PM done, machine returned to svc",voice-transcript
+N-066,,M-018,2026-09-16 04:34:00,T. Shah,"PM done, machine returned to svc",CMMS
+N-067,,M-016,2026-10-10 22:56:00,R. Patel,ops says alarm cleared after reset,CMMS
+N-068,,M-007,2026-09-23 23:46:00,A. Evans,awaiting spare; safe state confirmed,mobile
