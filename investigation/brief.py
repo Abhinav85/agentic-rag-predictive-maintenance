@@ -23,14 +23,19 @@ Use this machine's own limits as given in EVIDENCE (limits and sensors); never u
 Never use DOC-002 or DOC-008 (obsolete or out of scope); only cite documents listed under DOCUMENTS THAT APPLY.
 Cite evidence by its id (readings, alarms, notes, work orders, LIMIT ids, OPERATOR, TRIGGER).
 Quote numbers exactly as they appear in the evidence; never invent, convert or round a reading, limit or age.
-If something is unknown, missing, stale or conflicting, say so in "uncertainties".
+Base "next_checks" on these procedures where relevant, cite the document ID, and never instruct anything a
+procedure forbids. A document marked "by analogy" is guidance only, not a rule for this machine type.
+If something is unknown, missing, stale or conflicting, say so in "uncertainties". State conflicts between
+sources in "uncertainties", for example an operator report that disagrees with the telemetry timeline, or a
+note that contradicts a reading.
 
 QUESTION: {question}
 DECISION: {decision}
 RULES FIRED: {fired}
 TRIPWIRES: {tripwires}
 QUESTIONS TO ASK: {questions}
-DOCUMENTS THAT APPLY: {docs}
+DOCUMENTS THAT APPLY (current procedures; their text follows):
+{docs}
 EVIDENCE (JSON): {evidence}
 {feedback}
 Return JSON only:
@@ -140,13 +145,29 @@ def _problems(b, p: EvidencePack, d: Decision) -> list[str]:
     return probs
 
 
+def _doc_texts(d: Decision) -> str:
+    """Procedure text of the documents the gate says apply. Only current documents are ever loaded,
+    so an obsolete one (DOC-008) can never reach the prompt."""
+    from investigation.data import load_customer_data
+    docs = load_customer_data().current_documents().set_index("document_id")
+    lines = []
+    for doc_id, note in [(i, "") for i in d.governing_docs] + \
+                        [(i, "applies by analogy; pump type unconfirmed") for i in d.analogy_docs]:
+        if doc_id not in docs.index:
+            continue
+        r = docs.loc[doc_id]
+        suffix = " (applies by analogy; pump type unconfirmed)" if note else ""
+        lines.append(f"{doc_id} ({r['title']}, v{r['version']}, current){suffix}: {r['content']}")
+    return "\n".join(lines) or "(none)"
+
+
 def write_brief(p: EvidencePack, d: Decision, llm) -> Brief:
     feedback, last, probs = "", None, []
     for _ in range(2):
         msg = PROMPT.format(question=p.question, decision=d.decision,
                             fired=json.dumps([asdict(f) for f in d.fired]), tripwires=d.tripwires,
                             questions=d.questions,
-                            docs=d.governing_docs + [f"{x} (by analogy)" for x in d.analogy_docs],
+                            docs=_doc_texts(d),
                             evidence=_pack_json(p, TELEMETRY_TAIL), feedback=feedback)
         raw = re.sub(r"^```(json)?|```$", "", llm.invoke(msg).content.strip(), flags=re.M).strip()
         try:
@@ -173,7 +194,13 @@ def render_markdown(pack: EvidencePack, decision: Decision, brief: Brief) -> str
     lines = [f"**{head}**", ""]
     lines += [f"- Rule {f.rule}: {f.because} (evidence: {', '.join(f.evidence_ids)})" for f in decision.fired]
     lines += [f"- Ask: {q}" for q in decision.questions]
-    lines += [f"- Escalate if: {t}" for t in decision.tripwires]
+    seen_limits: set[str] = set()
+    for t in decision.tripwires:       # two tripwires on the same LIMIT: id say the same thing; keep the first
+        lim = set(re.findall(r"LIMIT:[\w.:-]+", t))
+        if lim and lim <= seen_limits:
+            continue
+        seen_limits |= lim
+        lines.append(f"- Escalate if: {t}")
     lines += ["", brief.answer, "", "**What to check next:**"]
     lines += [f"{i}. {c.get('action')} (why: {c.get('why')}; evidence: {', '.join(c.get('evidence_ids', []))})"
               for i, c in enumerate(brief.next_checks, 1)]

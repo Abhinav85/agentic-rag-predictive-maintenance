@@ -161,6 +161,30 @@ class BriefTests(unittest.TestCase):
         self.assertGreater(len(self.pack.telemetry), 6)
         self.assertEqual(len(self.pack.telemetry), len(self.pack.telemetry))  # pack itself untouched
 
+    # ---- document content in the prompt ------------------------------------------------
+    def test_prompt_includes_governing_document_text_only(self):
+        docs = load_customer_data().documents.set_index("document_id")
+        pack = build_evidence_pack(load_customer_data(), "INC-V09")
+        d = Decision("recommend", governing_docs=["DOC-005"], analogy_docs=["DOC-004"])
+        llm = StubLLM([reply("Do the checks.", ["OPERATOR"])])
+        write_brief(pack, d, llm)
+        prompt = llm.prompts[0]
+        self.assertIn("DOC-005 (" + docs.loc["DOC-005", "title"], prompt)
+        self.assertIn(", current): " + docs.loc["DOC-005", "content"], prompt)
+        self.assertIn("(applies by analogy; pump type unconfirmed): " + docs.loc["DOC-004", "content"], prompt)
+        for other in ("DOC-002", "DOC-008"):
+            self.assertNotIn(docs.loc[other, "content"], prompt)
+        self.assertIn("procedure forbids", prompt)
+        self.assertIn("State conflicts between", prompt)
+
+    def test_sop_text_does_not_trigger_number_flags(self):
+        data = load_customer_data()
+        for iid in data.incidents.incident_id:
+            pack = build_evidence_pack(data, iid)
+            d = Decision("recommend", governing_docs=[x for x in data.current_documents().document_id])
+            llm = StubLLM([reply("Follow the procedure.", ["OPERATOR"])])
+            self.assertTrue(write_brief(pack, d, llm).verified)
+
     # ---- render -----------------------------------------------------------------------
     def test_render_markdown_decision_first(self):
         b, _ = self.run_brief([reply("LLM SAYS HELLO.", ["WO-2026001"], uncertainties=["Is play present?"])])
@@ -174,6 +198,17 @@ class BriefTests(unittest.TestCase):
         self.assertIn("WO-2026001", md)
         self.assertIn("Is play present?", md)
         self.assertNotIn("Warning", md)
+
+    def test_render_dedupes_tripwires_on_same_limit(self):
+        d = Decision("recommend", tripwires=[
+            "Temperature at or above 90 C (LIMIT:M-009:temperature_critical_c) -> escalate (DOC-005).",
+            "Temperature at or above 90 C (LIMIT:M-009:temperature_critical_c), second source -> escalate.",
+            "Vibration at or above 8 (LIMIT:M-009:vibration_critical_mm_s) -> escalate."])
+        b, _ = self.run_brief([reply("Ok.", ["WO-2026001"])], d)
+        md = render_markdown(self.pack, d, b)
+        self.assertEqual(md.count("LIMIT:M-009:temperature_critical_c"), 1)
+        self.assertIn("-> escalate (DOC-005)", md)
+        self.assertIn("vibration_critical_mm_s", md)
 
     def test_render_markdown_recommend_and_unverified_warning(self):
         b, _ = self.run_brief([reply("Vibration 12.4.", ["WO-2026001"])] * 2, self.recommend)
