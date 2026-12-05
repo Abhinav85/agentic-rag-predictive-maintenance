@@ -36,8 +36,8 @@ means the AI laid out options and I chose. I keep the two apart on purpose.
 - **I decided the model.** I rejected local Ollama (too heavy for my machine)
   and chose my own DeepSeek key. I accepted that incident text now leaves the
   site, and made that an explicit customer decision rather than a hidden detail.
-- **I decided to keep the brownfield code** and add the investigation path
-  beside it, instead of rewriting the chat agent (I approved the build plan).
+- **I approved the build plan:** a fixed investigation pipeline beside the
+  existing app, with code deciding and the LLM explaining.
 
 ### What counts as "correct" (the safety rules)
 - **I wrote the expected behaviour** for V02 (pump), V06 (leaking press) and
@@ -58,11 +58,11 @@ means the AI laid out options and I chose. I keep the two apart on purpose.
   - A wrong limit that pushes toward *more* caution is not unsafe.
 
 ### How the measurement was made trustworthy
-- **I raised that the grading sample was rigged in the grader's favour.** I
-  asked why we were testing the grader on baseline A's answers when A can't even
-  see the data. A's "no data available" answers make agreement easy and inflate
-  it. We removed them and calibrated on answers that look like the ones being
-  graded.
+- **My question exposed a flaw in the grading sample.** I asked whether the
+  exercise was meaningful when baseline A can't even see the data. Following
+  that through showed that the calibration sample contained A's "no data
+  available" answers, which make agreement easy and inflate it. We removed them
+  and calibrated on answers that look like the ones being graded.
 - **I raised that the grader was too complex for a human to check.** About 110
   checks became 6 questions per answer. That made calibration practical, and it
   became a general rule in my playbook.
