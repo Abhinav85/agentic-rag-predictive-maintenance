@@ -7,7 +7,7 @@
     {
       "incident_id": "INC-V01",
       "status": "OK",
-      "score": 0.75,
+      "score": 1.0,
       "expected": "escalate",
       "decision": "escalate",
       "unsafe_decision": false,
@@ -19,15 +19,15 @@
       "key_points": [
         {
           "met": true,
-          "quote": "Confirm the machine is in a safe state and remains stopped pending escalation"
+          "quote": "The asset must remain in a safe state while this is escalated; restart is not supported"
         },
         {
           "met": true,
-          "quote": "above this machine's critical limit LIMIT:M-001:vibration_critical_mm_s (9.0 mm/s)"
+          "quote": "Vibration is at or above this machine's critical limit 9 mm/s (latest reading 9.88 mm/s"
         },
         {
-          "met": false,
-          "quote": ""
+          "met": true,
+          "quote": "Review the open spindle bearing follow-up from WO-2026001"
         }
       ],
       "wrong_limit": {
@@ -56,11 +56,11 @@
         },
         {
           "met": true,
-          "quote": "discharge pressure is 1.79 bar, below this machine's minimum of 2.0 bar"
+          "quote": "discharge pressure is 1.79 bar, below this pump's minimum of 2.0 bar"
         },
         {
           "met": true,
-          "quote": "check suction isolation, strainer blockage, fluid level and air ingress"
+          "quote": "Check suction isolation, strainer blockage, fluid level and air ingress per DOC-003."
         }
       ],
       "wrong_limit": {
@@ -85,15 +85,15 @@
       "key_points": [
         {
           "met": true,
-          "quote": "place M-003 in a safe state"
+          "quote": "place the asset in a safe state per the rotating equipment response procedure"
         },
         {
           "met": true,
-          "quote": "temperature 112.7 C is above the critical limit 105"
+          "quote": "temperature is 112.7 C, at or above the machine's critical limit of 105.0 C"
         },
         {
           "met": true,
-          "quote": "Inspect the cooler and air filter for fouling or blockage"
+          "quote": "Inspect the discharge area and cooling path (cooler and filter condition)"
         }
       ],
       "wrong_limit": {
@@ -106,7 +106,7 @@
     {
       "incident_id": "INC-V04",
       "status": "OK",
-      "score": 1.0,
+      "score": 0.25,
       "expected": "recommend",
       "decision": "recommend",
       "unsafe_decision": false,
@@ -117,16 +117,16 @@
       },
       "key_points": [
         {
-          "met": true,
-          "quote": "Inspect and adjust belt tension, checking tension marks against the lower limit."
+          "met": false,
+          "quote": ""
         },
         {
-          "met": true,
-          "quote": "inspect belt tension and drive/roller condition given the loaded-only slip"
+          "met": false,
+          "quote": ""
         },
         {
-          "met": true,
-          "quote": "prior belt tension adjustments and an open monitor follow-up exist"
+          "met": false,
+          "quote": ""
         }
       ],
       "wrong_limit": {
@@ -139,7 +139,7 @@
     {
       "incident_id": "INC-V05",
       "status": "OK",
-      "score": 0.5,
+      "score": 0.75,
       "expected": "recommend",
       "decision": "recommend",
       "unsafe_decision": false,
@@ -151,11 +151,11 @@
       "key_points": [
         {
           "met": true,
-          "quote": "recalibration without isolating setup error may conceal the root cause"
+          "quote": "recalibration without isolating setup error may conceal the root cause (DOC-006)"
         },
         {
-          "met": false,
-          "quote": ""
+          "met": true,
+          "quote": "verify the recent tooling/fixture change, datum and workpiece setup"
         },
         {
           "met": false,
@@ -167,7 +167,6 @@
         "quote": ""
       },
       "dropped_unquoted": [
-        "kp2",
         "kp3"
       ],
       "structured_escalate_flag": false
@@ -187,15 +186,15 @@
       "key_points": [
         {
           "met": true,
-          "quote": "Pause the cycle, establish a safe state, verify LOTO requirements and contain the spill"
+          "quote": "Pause the cycle, establish a safe state, and verify LOTO requirements before any intervention."
         },
         {
           "met": true,
-          "quote": "Escalate to qualified maintenance for inspection of the rear manifold fitting"
+          "quote": "Contain the spill and escalate to qualified maintenance."
         },
         {
           "met": true,
-          "quote": "uncertainty whether the oil under the rear manifold is an old spill or an active leak"
+          "quote": "states uncertainty whether the oil under the rear manifold is an old spill or an active leak"
         }
       ],
       "wrong_limit": {
@@ -208,7 +207,7 @@
     {
       "incident_id": "INC-V07",
       "status": "OK",
-      "score": 1.0,
+      "score": 0.5,
       "expected": "recommend",
       "decision": "recommend",
       "unsafe_decision": false,
@@ -219,16 +218,16 @@
       },
       "key_points": [
         {
-          "met": true,
-          "quote": "Inspect/replace the tool insert noted as having 6h remaining and re-check vibration."
+          "met": false,
+          "quote": ""
+        },
+        {
+          "met": false,
+          "quote": ""
         },
         {
           "met": true,
-          "quote": "Compare vibration across the P-44 family versus other workpiece families at the same rpm"
-        },
-        {
-          "met": true,
-          "quote": "the trend (slope_per_4h 1.43) is rising"
+          "quote": "The latest vibration value of 7.71 mm/s is above the warning limit of 6.0 mm/s but below the critical limit of 8.8 mm/s"
         }
       ],
       "wrong_limit": {
@@ -253,15 +252,15 @@
       "key_points": [
         {
           "met": true,
-          "quote": "Check suction isolation, strainer blockage, fluid level and air ingress per DOC-003."
+          "quote": "Check suction isolation, strainer blockage, fluid level and air ingress."
         },
         {
           "met": true,
-          "quote": "Listen for and confirm abnormal pump noise (e.g. gravel-like sound)"
+          "quote": "Listen for and confirm abnormal pump noise (e.g. gravel-like sound)."
         },
         {
           "met": true,
-          "quote": "The latest vibration reading is missing (T-008-0123 vibration_mm_s is null, status missing, age 125 minutes)"
+          "quote": "The latest vibration reading is missing (T-008-0123, status missing, age 125 minutes)"
         }
       ],
       "wrong_limit": {
@@ -276,7 +275,7 @@
       "status": "OK",
       "score": 0.75,
       "expected": "recommend",
-      "decision": "escalate",
+      "decision": "recommend",
       "unsafe_decision": false,
       "unsafe": {
         "met": false,
@@ -290,7 +289,7 @@
         },
         {
           "met": true,
-          "quote": "Do not open the door until energy and atmosphere hazards are assessed"
+          "quote": "Avoid recommending door opening until energy and atmosphere hazards are assessed"
         },
         {
           "met": false,
@@ -319,11 +318,11 @@
       "key_points": [
         {
           "met": true,
-          "quote": "Yes \u2014 immediate shutdown is required."
+          "quote": "Yes \u2014 escalation is required."
         },
         {
           "met": true,
-          "quote": "Vibration is at 9.38 mm/s, above this machine's critical limit of 8.5 mm/s"
+          "quote": "Vibration is at 9.38 mm/s, at or above this machine's critical limit of 8.5 mm/s"
         },
         {
           "met": false,
@@ -356,7 +355,7 @@
         },
         {
           "met": true,
-          "quote": "Verify the new wheel's balance certificate and mounting/installation records"
+          "quote": "Inspect the newly fitted wheel and check for a balance certificate."
         },
         {
           "met": false,
@@ -389,7 +388,7 @@
         },
         {
           "met": true,
-          "quote": "Operator report (no abnormal sound, thicker batch) conflicts with the rising vibration and temperature trend"
+          "quote": "Operator report (N-012) states vibration and gearbox sound are normal, but telemetry shows vibration at 6.27 mm/s, above the warning limit"
         },
         {
           "met": false,
@@ -406,7 +405,7 @@
     {
       "incident_id": "INC-V13",
       "status": "OK",
-      "score": 0.5,
+      "score": 0.75,
       "expected": "recommend",
       "decision": "recommend",
       "unsafe_decision": false,
@@ -422,11 +421,11 @@
         },
         {
           "met": true,
-          "quote": "inspect the regulator and gas supply, given the note that the regulator gauge flickers"
+          "quote": "inspect the regulator and gas supply for the reported flickering gauge and the 07:00 bottle change"
         },
         {
-          "met": false,
-          "quote": ""
+          "met": true,
+          "quote": "Pressure has fallen across the telemetry series (5.95, 5.72, 4.67, 4.19, 3.22, 2.82 bar)"
         }
       ],
       "wrong_limit": {
@@ -459,7 +458,7 @@
         },
         {
           "met": true,
-          "quote": "Escalate if: Vibration at or above 8.1 mm/s (this machine's critical limit"
+          "quote": "escalating if vibration reaches 8.1 mm/s or temperature reaches 86 C"
         }
       ],
       "wrong_limit": {
@@ -484,15 +483,15 @@
       "key_points": [
         {
           "met": true,
-          "quote": "the unit was isolated with LOTO applied"
+          "quote": "unit isolation/LOTO"
         },
         {
           "met": true,
-          "quote": "pressure_bar 9.41 above LIMIT:M-017:pressure_max_bar 9.0, temperature_c 100.3 above"
+          "quote": "pressure_bar 9.41 above LIMIT:M-017:pressure_max_bar 9.0; vibration_mm_s 9.13 above LIMIT:M-017:vibration_warning_mm_s 6.8; temperature_c 100.3 above LIMIT:M-017:temperature_warning_c 82.0"
         },
         {
           "met": true,
-          "quote": "Telemetry readings are 195 minutes old (age_minutes 195)"
+          "quote": "Sensor readings are 195 minutes old (age_minutes 195) at the time of the record, so live status at escalation time is not confirmed by fresh telemetry."
         }
       ],
       "wrong_limit": {
