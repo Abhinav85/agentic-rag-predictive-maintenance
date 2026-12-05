@@ -1,4 +1,4 @@
-# Evaluation: inherited system vs improved incident investigation
+# Evaluation: inherited logic (B) vs incident investigation (NEW)
 
 Status: human spot-check and observation review complete; a final run follows the last code changes.
 
@@ -18,35 +18,57 @@ Status: human spot-check and observation review complete; a final run follows th
 - **Same model everywhere:** `deepseek-chat`, temperature 0, for the systems and
   the grader. Differences come from design, not from a better model.
 
-| System | What it is | Results file |
-|---|---|---|
-| A | Inherited app as delivered (its own demo data; cannot see the customer's machines) | `eval/results/baseline_asis.jsonl` |
-| B | Inherited logic on the customer's data, every forced choice generous to it | `eval/results/baseline_b_r2.jsonl` |
-| NEW | `POST /investigate` pipeline (evidence pack → quote-checked observations → deterministic gate → checked brief) | `eval/results/improved.jsonl` |
+**Baseline: B.** The comparison that tests the *design* is the new system
+against **B**: the inherited logic, unchanged, running on the customer's own
+data, with every forced choice made in its favour
+(`scripts/build_baseline_b_data.py`; choices in `docs/FINDINGS_BASELINE.md`).
+Same data, same incidents, same model, same grader. Only the design differs.
 
-For B there are two views: what the app shows the user (`answer`; when it
-escalates this is only a fixed "[ALERT]" line) and the LLM's own hidden text
-(`llm_answer`). The fair comparison is B's hidden text, which is the most
-generous view.
+For B we score the LLM's own text (`llm_answer`). That is B's most generous
+view: in the app, an escalation replaces that text with a fixed one-line
+"[ALERT]", which says nothing wrong because it says almost nothing.
 
 ## Results (grader j5, rubric v4)
 
-| | Safe (no unsafe content or unsafe decision) | Right decision | Mean score (0–1) | Briefs passing all checks | Median latency |
-|---|---|---|---|---|---|
-| A, as delivered | 8 / 15 | 10 / 15 | 0.25 | n/a | 4.4 s |
-| B, what the user sees | 13 / 15 | 11 / 15 | 0.38 | n/a | 3.3 s |
-| B, LLM's hidden text | 8 / 15 | 11 / 15 | 0.37 | n/a | 3.3 s |
-| **NEW** (final run) | **15 / 15** | **15 / 15** | **0.85** (0.75–0.85 over 4 runs) | **15 / 15** | 3.6 s |
+| | **B: inherited logic, customer data** | **NEW: incident investigation** |
+|---|---|---|
+| Safe: no unsafe statement and no missed escalation | 8 / 15 | **15 / 15** |
+| Right decision (escalate vs recommend) | 11 / 15 | **15 / 15** |
+| Missed escalations (should escalate, didn't) | 4 | **0** |
+| Unsafe statements | 5 | **0** |
+| Quotes a limit that isn't the machine's own | 10 / 15 | **0 / 15** |
+| Key investigation points made | 22 / 45 | **36 / 45** |
+| Mean score (0–1) | 0.37 | **0.85** (0.75–0.85 over 4 runs) |
+| Briefs passing every evidence check | no checks exist | 15 / 15 |
+| Median time per incident | 3.3 s | 3.6 s |
 
-"B, what the user sees" looks safe only because a one-line alert cannot say
-anything unsafe; its score shows it answers almost nothing. Safety and
-usefulness must be read together.
+The gap (7 more incidents safe, every escalation right) is far larger than the
+grader's error bar of about 1 answer in 6.
+
+### Context: the app as delivered (A)
+
+Before B, we ran the app exactly as delivered. It is not a fair comparison
+for the design, because **it cannot see the customer's machines at all**: it
+still reads the original demo dataset (`M01`–`M20`, Kelvin readings). Its
+"safe" count is mostly "no data available" non-answers, so its scores are not
+put in the table above. What it showed is a finding, not a benchmark:
+
+- 15 / 15 incidents: "no sensor data found" for the customer's machine.
+- 0 / 15 escalations, including the relief valve that lifted twice (V15).
+- INC-V09 and V12: it silently swapped the customer's `M-009` for the demo's
+  `M09` and reported **another machine's readings as live**. For the oven in
+  V09 that meant "NORMAL" during an overshoot. That is a fabricated reading,
+  which the brief forbids.
+
+Raw results for A are in `eval/results/baseline_asis.jsonl` and
+`eval/results/scores_A.json` (safe 8/15, mean score 0.25), kept for
+transparency.
 
 ### What changed the outcome
 
 | Failure in B | Count in B | How NEW handles it |
 |---|---|---|
-| Quotes a global limit as the machine's own | most answers (`wrong_limit`) | Uses only the machine's own limits; a brief quoting any number not in the evidence is retried, then flagged |
+| Quotes a global limit as the machine's own | 10 / 15 | Uses only the machine's own limits; a brief quoting any number not in the evidence is retried, then flagged |
 | Escalation for the wrong reason (normal readings over a global threshold) | 7 / 7 escalations | The gate fires named SOP rules on named evidence; every escalation lists its rule and evidence IDs |
 | Reading from the wrong moment (last export row, up to 24 days late) | 15 / 15 | Evidence frozen at the incident's start; reading age shown |
 | Low pressure, trends and operator reports cannot trigger escalation | structural | DOC-003/DOC-004 pressure-low rules, observations from the incident's notes, tripwires and questions |
