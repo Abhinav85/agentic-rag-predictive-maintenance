@@ -94,6 +94,14 @@ class EvidenceDataQualityTests(unittest.TestCase):
         self.assertEqual(p.sensors["vibration_mm_s"].status, "missing")
         self.assertNotIn("pressure_bar", p.sensors)  # M-016 has no pressure limits: not applicable
 
+    def test_duplicate_alarm_excluded_and_flagged(self):
+        # EV-0417 re-logs EV-0044 (M-002, SAFETY_INTERLOCK, 2026-10-31 19:15) under a new id.
+        p = build_evidence_pack(synthetic_incident(self.data, "INC-H04", "M-002", "2026-11-01 08:00"), "INC-H04")
+        ids = [a.id for a in p.alarms]
+        self.assertIn("EV-0044", ids)
+        self.assertNotIn("EV-0417", ids)
+        self.assertIn("duplicate_event:EV-0417", p.data_quality)
+
     def test_no_decisive_alarm_is_flagged(self):
         p = build_evidence_pack(synthetic_incident(self.data, "INC-H01", "M-015", "2026-11-12 10:30"), "INC-H01")
         self.assertFalse(any(a.decisive for a in p.alarms))

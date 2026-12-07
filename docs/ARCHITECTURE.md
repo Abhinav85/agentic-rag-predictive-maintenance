@@ -67,7 +67,7 @@ escalate (`test_gate.py`, metamorphic tests).
 - **Cost:** two to three LLM calls per investigation (extract, write, and at
   most one retry). Prompts are a few thousand tokens.
 - **Latency:** median 3.6 s per incident, comparable to the inherited agent (3.3 s).
-- **Tests:** 142 unit and integration tests, plus a 15-incident check of the gate
+- **Tests:** 144 unit and integration tests, plus a 15-incident check of the gate
   against the golden set. `pytest` needs no network.
 
 ## Mermaid source

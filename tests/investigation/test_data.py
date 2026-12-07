@@ -27,6 +27,14 @@ class CustomerDataTests(unittest.TestCase):
         self.assertEqual(dup.duplicate_of, "WO-2026017")
         self.assertIn("WO-DUP-007", set(wo.work_order_id))
 
+    def test_duplicate_alarm_events_are_marked_not_dropped(self):
+        ev = self.d.events
+        dup = ev[ev.event_id == "EV-0417"].iloc[0]  # same machine, time, code, text as EV-0044
+        self.assertTrue(dup.is_duplicate)
+        self.assertEqual(dup.duplicate_of, "EV-0044")
+        self.assertFalse(ev[ev.event_id == "EV-0044"].iloc[0].is_duplicate)
+        self.assertEqual(int(ev.is_duplicate.sum()), 4)  # EV-0417..EV-0420
+
     def test_obsolete_documents_excluded_from_current(self):
         ids = set(self.d.current_documents().document_id)
         self.assertNotIn("DOC-002", ids)

@@ -165,6 +165,9 @@ def build_evidence_pack(data: CustomerData, incident_id: str) -> EvidencePack:
             dq.append(f"quality_flag:{r.id}:{r.quality_flag}")
 
     ev = data.events[(data.events.machine_id == mid) & data.events.ts.between(t0 - ALARM_LOOKBACK, t0 + GRACE)]
+    # A re-logged copy of an alarm is not a second alarm: it would make one alarm look like a repeat.
+    dq.extend(f"duplicate_event:{e.event_id}" for e in ev[ev.is_duplicate].itertuples())
+    ev = ev[~ev.is_duplicate]
     alarms = [Alarm(e.event_id, e.ts, e.alarm_code, e.source_severity, e.status, e.event_text,
                     decisive=(e.event_text == f"Alarm associated with {incident_id}"))
               for e in ev.sort_values("ts").itertuples()]

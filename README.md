@@ -78,7 +78,7 @@ One vertical slice, the **investigation decision**, built so that code decides a
 1. **Evidence pack, frozen at the incident's start.**
    - The machine's own limits, reading age and trend.
    - Missing values reported as missing, never "ok".
-   - Duplicate work orders flagged.
+   - Duplicate work orders and re-logged duplicate alarms flagged, never double-counted.
    - Obsolete and irrelevant documents excluded.
 2. **The LLM reads the operator report and notes,** but every fact must quote its source, and code checks the quote. Facts about the machine's current state come only from this incident's notes.
 3. **A deterministic decision gate** implements the customer's SOPs and the rule above. It produces escalate or recommend, the rule that fired and its evidence, questions to ask when evidence is missing, and tripwires.
@@ -126,7 +126,7 @@ python3.12 -m venv .venv
 cp .env.example .env          # then set DEEPSEEK_API_KEY=...
 ```
 
-Run the tests (142 tests, plus 15 per-incident gate checks against the golden set):
+Run the tests (144 tests, plus 15 per-incident gate checks against the golden set):
 
 ```bash
 .venv/bin/python -m pytest -q
