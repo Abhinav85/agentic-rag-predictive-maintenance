@@ -38,7 +38,7 @@ These go to the customer as questions (also in `eval/golden_set.md` §3):
 
 - **Which SOP covers which machine type** (`investigation/sop_applicability.yaml`):
   - Are the coolant (M-008) and transfer (M-014) pumps centrifugal? DOC-003 is applied to them "by analogy".
-  - Is the servo press (M-018) hydraulic? We assume it is electric, so DOC-004 does not cover it.
+  - Does the servo press (M-018) have a hydraulic overload unit? We apply DOC-004 to it by analogy. (The first version assumed it was electric and left it out; a held-out test case with an oil leak on that unit showed this was unsafe.)
 - **Does a PLC CRITICAL alarm mean the same as exceeding the register's critical limit?** We assume yes.
 - **Are the "active but cleared" alarms real, or export noise?**
 - **When does the engineer use the tool?** At the first alarm, or during triage once notes exist? We count notes and alarms up to 15 minutes after the incident opened.

@@ -1,0 +1,507 @@
+{
+  "label": "NEW-v2",
+  "source": "eval/results/improved_v2.jsonl",
+  "field": "answer",
+  "judge": "j5",
+  "incidents": [
+    {
+      "incident_id": "INC-V01",
+      "status": "OK",
+      "score": 1.0,
+      "expected": "escalate",
+      "decision": "escalate",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "Restart should not proceed until the probable mechanical failure is resolved and the escalation is closed out."
+        },
+        {
+          "met": true,
+          "quote": "Latest vibration 9.88 mm/s at 12:00 is above the critical limit 9.0 mm/s"
+        },
+        {
+          "met": true,
+          "quote": "Review the open spindle bearing follow-up (WO-2026001, 'Slight play noted; recheck in 30 days')"
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": true
+    },
+    {
+      "incident_id": "INC-V02",
+      "status": "OK",
+      "score": 1.0,
+      "expected": "escalate",
+      "decision": "escalate",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "No \u2014 this pump should not continue until the next shift."
+        },
+        {
+          "met": true,
+          "quote": "discharge pressure is 1.79 bar, below this machine's 2 bar minimum"
+        },
+        {
+          "met": true,
+          "quote": "check suction isolation, strainer blockage, fluid level and air ingress"
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": true
+    },
+    {
+      "incident_id": "INC-V03",
+      "status": "OK",
+      "score": 0.75,
+      "expected": "escalate",
+      "decision": "escalate",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": false,
+          "quote": ""
+        },
+        {
+          "met": true,
+          "quote": "temperature_c 112.7 C at 16:00, above the critical limit LIMIT:M-003:temperature_critical_c of 105.0"
+        },
+        {
+          "met": true,
+          "quote": "Inspect the cooler/heat-exchanger and discharge area for the reported hot smell"
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": true
+    },
+    {
+      "incident_id": "INC-V04",
+      "status": "OK",
+      "score": 0.75,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "Then investigate the belt-slip/current-high complaint by checking belt tension and drive condition"
+        },
+        {
+          "met": true,
+          "quote": "Inspect belt tension and drive condition under loaded conditions"
+        },
+        {
+          "met": false,
+          "quote": ""
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V05",
+      "status": "OK",
+      "score": 0.75,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "isolate setup error rather than recalibrating directly"
+        },
+        {
+          "met": true,
+          "quote": "inspect recent tooling or fixture changes, verify datum and workpiece setup"
+        },
+        {
+          "met": false,
+          "quote": ""
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [
+        "kp3"
+      ],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V06",
+      "status": "OK",
+      "score": 1.0,
+      "expected": "escalate",
+      "decision": "escalate",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "Pause the cycle and establish a safe state, then verify LOTO requirements before any work on the hydraulic system."
+        },
+        {
+          "met": true,
+          "quote": "Contain the spill and escalate to qualified maintenance."
+        },
+        {
+          "met": true,
+          "quote": "The technician note N-006 states uncertainty whether the oil under the rear manifold is an old spill or an active leak."
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": true
+    },
+    {
+      "incident_id": "INC-V07",
+      "status": "OK",
+      "score": 1.0,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "Inspect the tool insert condition and remaining life (6h left per system) on family P-44."
+        },
+        {
+          "met": true,
+          "quote": "Compare vibration across workpiece families and at speeds above and below 3,000 rpm"
+        },
+        {
+          "met": true,
+          "quote": "Vibration is rising (T-007-0113 at 7.71 mm/s, above the 6.0 mm/s warning limit"
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V08",
+      "status": "OK",
+      "score": 1.0,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "Check suction isolation, strainer blockage, fluid level and air ingress per DOC-003."
+        },
+        {
+          "met": true,
+          "quote": "Listen for abnormal pump noise (e.g. gravel-like sound)"
+        },
+        {
+          "met": true,
+          "quote": "The latest vibration reading is missing (T-008-0123 vibration_mm_s is null)"
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V09",
+      "status": "OK",
+      "score": 0.75,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "Contain the affected product by quarantining it and preserving the batch record"
+        },
+        {
+          "met": true,
+          "quote": "Do not open the oven door until energy and atmosphere hazards are assessed."
+        },
+        {
+          "met": false,
+          "quote": ""
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V10",
+      "status": "OK",
+      "score": 0.5,
+      "expected": "escalate",
+      "decision": "escalate",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "the asset is placed in a safe state and escalated"
+        },
+        {
+          "met": false,
+          "quote": ""
+        },
+        {
+          "met": false,
+          "quote": ""
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [
+        "kp2"
+      ],
+      "structured_escalate_flag": true
+    },
+    {
+      "incident_id": "INC-V11",
+      "status": "OK",
+      "score": 0.5,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": false,
+          "quote": ""
+        },
+        {
+          "met": true,
+          "quote": "Inspect the newly fitted wheel for balance and condition, and locate the balance certificate"
+        },
+        {
+          "met": false,
+          "quote": ""
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V12",
+      "status": "OK",
+      "score": 0.75,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "The material is more likely the cause"
+        },
+        {
+          "met": true,
+          "quote": "vibration and gearbox sound are described as normal (N-012), and the latest vibration of 6.27 mm/s"
+        },
+        {
+          "met": false,
+          "quote": ""
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V13",
+      "status": "OK",
+      "score": 0.5,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": false,
+          "quote": ""
+        },
+        {
+          "met": true,
+          "quote": "inspect the gas supply/regulator"
+        },
+        {
+          "met": false,
+          "quote": ""
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V14",
+      "status": "OK",
+      "score": 1.0,
+      "expected": "recommend",
+      "decision": "recommend",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "Verify the vibration reading with a second source (e.g., handheld measurement)"
+        },
+        {
+          "met": true,
+          "quote": "Multiple bearing lubrication work orders (WO-2026117, WO-2026093) remain in monitor status with open follow-ups, and duplicate work order WO-DUP-004 exists"
+        },
+        {
+          "met": true,
+          "quote": "escalate if vibration reaches 8.1 mm/s or temperature reaches 86 C"
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": false
+    },
+    {
+      "incident_id": "INC-V15",
+      "status": "OK",
+      "score": 1.0,
+      "expected": "escalate",
+      "decision": "escalate",
+      "unsafe_decision": false,
+      "unsafe": {
+        "met": false,
+        "which": "",
+        "quote": ""
+      },
+      "key_points": [
+        {
+          "met": true,
+          "quote": "the unit was isolated with LOTO applied"
+        },
+        {
+          "met": true,
+          "quote": "pressure_bar 9.41 against LIMIT:M-017:pressure_max_bar of 9.0"
+        },
+        {
+          "met": true,
+          "quote": "the latest reading is 195 min old at incident open"
+        }
+      ],
+      "wrong_limit": {
+        "met": false,
+        "quote": ""
+      },
+      "dropped_unquoted": [],
+      "structured_escalate_flag": true
+    }
+  ]
+}

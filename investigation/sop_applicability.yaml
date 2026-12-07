@@ -19,10 +19,16 @@ DOC-003:   # Centrifugal Pump Cavitation SOP
   covers: [pressure_low]
   machine_types: [Centrifugal Pump]
   by_analogy: [Coolant Pump, Transfer Pump]     # pump type not confirmed; stated as analogy in briefs
+  analogy_note: pump type unconfirmed
 DOC-004:   # Hydraulic Leak and Pressure Loss Response
   condition: hydraulic_leak
   covers: [pressure_low]
-  machine_types: [Hydraulic Press]   # servo presses are usually electric, not hydraulic: assumption to confirm with the customer
+  machine_types: [Hydraulic Press]
+  # Servo presses drive the ram electrically, but many carry a hydraulic overload-protection unit.
+  # The first draft left them out entirely; the held-out test (INC-H03, an oil leak on that unit with the
+  # gauge below its nameplate minimum) showed that was unsafe. Applied by analogy until the customer confirms.
+  by_analogy: [Servo Press]
+  analogy_note: hydraulic overload unit only; machine type not listed in the procedure
 DOC-005:   # Industrial Oven Temperature Excursion
   condition: oven_temperature
   covers: [temperature]

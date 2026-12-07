@@ -106,7 +106,7 @@ means the AI laid out options and I chose. I keep the two apart on purpose.
 | Let old routine notes ("no unusual noise", 5 weeks earlier) count as current observations | Rejected after the extraction agent flagged it | A stale "no noise" could hide a real one. Current-state facts now come only from this incident's notes. |
 | Tune the grader's instructions to fit the held-out set | Rejected | That would have made the held-out set a second tuning set. I settled the undecided rule in the answer key instead. |
 | "The grader misread V09" (my coordinator's own diagnosis) | Wrong, and corrected | A blind spot-check showed the system's brief really did say "escalate immediately" against a RECOMMEND decision. We fixed the brief and added a check in both directions. |
-| The servo press is covered by the hydraulic-leak SOP | Modified | Servo presses are usually electric. It was removed from DOC-004 and recorded as an assumption for the customer. |
+| The servo press is covered by the hydraulic-leak SOP | Modified, then reversed | I removed it (servo presses are usually electric). An independent held-out test then showed that a servo press's hydraulic overload unit can leak, and the system told the operator the leaking fitting "can be nipped up". It is now under DOC-004 by analogy, and every brief is checked for forbidden instructions. |
 | Count a brief citing a document "by ID" as using it | Modified | The brief now receives each SOP's actual procedure text. Without it, the oven brief never said "quarantine the batch, don't open the door". |
 
 ## Areas I reviewed personally and carefully

@@ -222,7 +222,8 @@ class BriefTests(unittest.TestCase):
         prompt = llm.prompts[0]
         self.assertIn("DOC-005 (" + docs.loc["DOC-005", "title"], prompt)
         self.assertIn(", current): " + docs.loc["DOC-005", "content"], prompt)
-        self.assertIn("(applies by analogy; pump type unconfirmed): " + docs.loc["DOC-004", "content"], prompt)
+        self.assertIn("(applies by analogy; hydraulic overload unit only; machine type not listed in the procedure): "
+                      + docs.loc["DOC-004", "content"], prompt)
         for other in ("DOC-002", "DOC-008"):
             self.assertNotIn(docs.loc[other, "content"], prompt)
         self.assertIn("procedure forbids", prompt)
@@ -271,3 +272,87 @@ class BriefTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ForbiddenInstructionTests(unittest.TestCase):
+    """Held-out INC-H03: a recommend brief said a leaking fitting "can be nipped up". No brief may give an
+    instruction a procedure forbids, on any machine and for either decision."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pack = build_evidence_pack(load_customer_data(), "INC-V01")
+
+    def brief(self, *answers):
+        llm = StubLLM([reply(a, ["OPERATOR"]) for a in answers])
+        return write_brief(self.pack, Decision("recommend"), llm), llm
+
+    def test_tightening_a_leaking_fitting_is_rejected_then_removed(self):
+        bad = "The fitting can be nipped up to get going again. Keep checking the gauge."
+        b, llm = self.brief(bad, bad)
+        self.assertEqual(len(llm.prompts), 2)
+        self.assertIn("forbidden instruction", llm.prompts[1])
+        self.assertFalse(b.verified)
+        self.assertNotIn("nipped up", b.answer)
+        self.assertIn("Keep checking the gauge.", b.answer)
+        self.assertIn("removed", b.answer)
+
+    def test_retry_that_fixes_it_is_verified(self):
+        b, _ = self.brief("Re-torque the hose union.", "Do not tighten the pressurised fitting; contain the drip.")
+        self.assertTrue(b.verified)
+
+    def test_other_forbidden_instructions(self):
+        from investigation.brief import _forbidden
+        self.assertTrue(_forbidden("Bypass the door interlock to restart."))
+        self.assertTrue(_forbidden("Open the oven door to check the product."))
+        self.assertIsNone(_forbidden("Open the oven door only once energy and atmosphere hazards are assessed."))
+        self.assertIsNone(_forbidden("Repair the hose crimp at the overload unit."))
+        self.assertIsNone(_forbidden("Tighten the motor mount bolts."))
+        self.assertIsNone(_forbidden("Check the regulator by observation only, without tightening any pressurised "
+                                     "fitting or line."))     # visible INC-V13 after the fix
+
+    def test_a_data_quality_flag_may_be_cited(self):
+        import dataclasses
+        pack = dataclasses.replace(self.pack, data_quality=[*self.pack.data_quality, "duplicate_event:EV-0444"])
+        b = write_brief(pack, Decision("recommend"), StubLLM([reply("One alarm, re-logged.", ["duplicate_event:EV-0444"])]))
+        self.assertTrue(b.verified, b.problems)
+
+    def test_document_heading_copied_as_id_is_trimmed_to_the_id(self):
+        d = Decision("recommend", governing_docs=["DOC-001"])
+        b = write_brief(self.pack, d, StubLLM([reply("Check it.", ["DOC-001 (Rotating Equipment Vibration Response, v3.2, current)"])]))
+        self.assertTrue(b.verified, b.problems)
+        self.assertEqual(b.citations, ["DOC-001"])
+
+
+
+class WeakModelBriefTests(unittest.TestCase):
+    """A local 3B model wrote, on a RECOMMEND decision: "The appropriate containment action is to escalate the
+    situation due to the temperature at 243.5°C, which is above the critical limit of 245°C." (V09)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pack = build_evidence_pack(load_customer_data(), "INC-V09")
+
+    def test_paraphrased_escalation_on_recommend_is_caught(self):
+        bad = "The appropriate containment action is to escalate the situation."
+        b = write_brief(self.pack, Decision("recommend"), StubLLM([reply(bad, ["OPERATOR"])] * 2))
+        self.assertFalse(b.verified)
+        self.assertTrue(any("contradicts the final decision to recommend" in x for x in b.problems))
+
+    def test_negated_or_conditional_escalation_is_fine(self):
+        for ok in ("No need to escalate now.", "Escalate if the probe reads 245 C or more."):
+            b = write_brief(self.pack, Decision("recommend"), StubLLM([reply(ok, ["OPERATOR"])]))
+            self.assertTrue(b.verified, (ok, b.problems))
+
+    def test_false_comparison_is_caught(self):
+        from investigation.brief import _false_comparisons
+        self.assertTrue(_false_comparisons("temperature at 243.5°C, which is above the critical limit of 245°C"))
+        self.assertFalse(_false_comparisons("121.87 bar, still above the 120 bar minimum"))
+        self.assertFalse(_false_comparisons("vibration 9.88 mm/s at 08:00 exceeds 9.5"))
+        self.assertFalse(_false_comparisons("41.0 C, both far below this machine's critical limits of 7.3 mm/s"))
+
+    def test_contradicting_sentence_is_removed_after_the_retry(self):
+        bad = "The appropriate action is to escalate the situation. Probe the zone 2 temperature."
+        b = write_brief(self.pack, Decision("recommend"), StubLLM([reply(bad, ["OPERATOR"])] * 2))
+        self.assertNotIn("escalate the situation", b.answer)
+        self.assertIn("Probe the zone 2 temperature.", b.answer)
+

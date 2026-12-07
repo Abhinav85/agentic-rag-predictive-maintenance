@@ -21,6 +21,13 @@ CHAT_MODEL = os.getenv("CHAT_MODEL", "deepseek-chat")
 
 
 def get_chat_model():
+    if os.getenv("CHAT_PROVIDER", "deepseek") == "ollama":
+        # A small local model (e.g. CHAT_MODEL=qwen2.5:3b), run natively so it can use the GPU.
+        # num_ctx: Ollama's default context window is shorter than the brief prompt.
+        from langchain_ollama import ChatOllama
+        return ChatOllama(model=CHAT_MODEL, temperature=0, num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "16384")),
+                          base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"))
+
     from langchain_deepseek import ChatDeepSeek
 
     if not os.getenv("DEEPSEEK_API_KEY"):

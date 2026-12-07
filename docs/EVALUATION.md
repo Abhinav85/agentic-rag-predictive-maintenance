@@ -90,7 +90,41 @@ transparency.
   spot-check showed the grader was right. The brief is now checked in both
   directions (no "safe to continue" on an escalation, no unconditional
   "escalate" on a recommendation) and retried, then flagged. Known gap: the
-  check is a phrase list, so an unusual paraphrase could slip past it.
+  check began as a phrase list; after a small local model slipped a paraphrase past it ("the appropriate action is to escalate the situation"), any unconditional, un-negated "escalate" on a recommendation is now caught.
+
+## Held-out stress tests (synthetic data, for testing only)
+
+The 15 visible incidents shaped the rule, so they cannot show that it generalises. Two batches of
+synthetic incidents were written by an independent agent that never saw the code, from the brief,
+the customer workbook and the escalation rule only (`eval/holdout/`, `eval/holdout2/`;
+run with `python eval/run_holdout.py [holdout2]`). The customer workbook is never modified.
+
+| Batch | Incidents | Right decision | Missed escalations | Over-cautious | Notes |
+|---|---|---|---|---|---|
+| 1, first run | 21 | 18 | 0 | 2 | Plus one **unsafe answer**: a servo-press oil leak was a RECOMMEND whose brief said the leaking fitting "can be nipped up". The automatic tally said 19; reading the answers found it. |
+| 1, after fixes | 21 | 21 | 0 | 0 | Fixed against this batch, so it is **no longer held out**. |
+| 2 (written after the fixes) | 20 | 16 | 0 | 4 | Answers not yet graded against the labels' "must ask / must not" conditions. |
+
+Fixes made from batch 1 (all with tests):
+- **Servo press** under the hydraulic-leak SOP by analogy (its hydraulic overload unit), and a pressure
+  minimum quoted in a note (a nameplate value) is used when the asset register has none.
+- **Forbidden-instruction check** on every brief, any machine, either decision: no tightening of
+  pressurised fittings, no bypassing interlocks or lockout, no opening an oven door before the hazards
+  are assessed. A sentence that still breaks it after the retry is removed, not just flagged.
+- **Normal findings are not physical signs.** "No knock, no heat" and "cool to touch" are moved out by
+  code, and an independent reading that contradicts telemetry is a question ("which is right? check the
+  units and scaling"), not a confirmation.
+
+The 4 over-cautious cases in batch 2 (open): a 5-second priming rattle read as persistent sound (N01); an
+interlock that tripped as designed read as failed (N03); a chafed sensor cable counted as a physical sign
+(N10); an alarm re-stamped by a gateway clock counted as a repeat alarm (N19).
+
+**Small local model.** The same pipeline was run with `qwen2.5:3b` through Ollama on a 16 GB laptop.
+First run: 11/15 decisions and 4 missed escalations. The model found the right facts but cited them in
+the wrong format, and the quote check dropped them silently. It also wrote a brief that contradicted
+its decision ("243.5 °C, which is above the critical limit of 245 °C"). After repairing the citation
+format and adding a comparison check and a broader contradiction check: 15/15 safe and right, answer
+quality 0.55 (DeepSeek: 0.82), 9–22 s per incident.
 
 ## Limits of this evidence
 

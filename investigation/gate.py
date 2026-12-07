@@ -125,6 +125,29 @@ def _readings(o: Observations, sensor: str) -> list[IndependentReading]:
     return [r for r in o.independent_readings if r.sensor == sensor]
 
 
+def _disputed(p: EvidencePack, o: Observations, sensor: str) -> list[IndependentReading]:
+    """Independent readings that contradict telemetry past its critical limit: the latest reading is at or
+    above critical, and every independent reading of the same sensor is below it (held-out INC-H21: SCADA
+    111 C, IR gun 46 C). While disputed, a text "confirmation" proves nothing; only a physical sign or a
+    new independent reading at or above the limit does."""
+    key = CRITICAL_SENSORS[sensor][1]
+    s = p.sensors.get(sensor)
+    _, crit = _limit(p, key)
+    if not (s and s.status == "above_critical" and crit is not None):
+        return []
+    readings = _readings(o, sensor)
+    return readings if readings and all(r.value < crit for r in readings) else []
+
+
+def _dispute_question(p: EvidencePack, sensor: str, against: list[IndependentReading]) -> str:
+    s = p.sensors[sensor]
+    label, unit = CRITICAL_SENSORS[sensor][2], CRITICAL_SENSORS[sensor][3]
+    others = ", ".join(f"{r.value:g} {unit} ({r.source_id})" for r in against)
+    return (f"{label} telemetry reads {s.value:g} {unit} ({s.reading_id}) but an independent instrument reads "
+            f"{others}. Which is right? Check the sensor feed, its units and scaling, and any recent gateway, "
+            "sensor or firmware work before trusting either value.")
+
+
 def _decisive_alarm(p: EvidencePack):
     return next((a for a in p.alarms if a.decisive), None)
 
@@ -150,6 +173,20 @@ def _latest_pressure_vs(p: EvidencePack, bound: str) -> str:
     return f"the latest reading, {reading}, was {where} the {lim:g} bar maximum"
 
 
+def _min_pressure(p: EvidencePack, o: Observations) -> tuple[str | None, float | None, str]:
+    """(source id, value, description) of the pressure minimum to judge against: the asset register's
+    limit if it has one, otherwise a minimum quoted in an incident text (e.g. a nameplate value in a
+    triage note), otherwise (None, None, ...)."""
+    lid, low = _limit(p, "pressure_min_bar")
+    if lid:
+        return lid, low, f"this machine's {low:g} bar minimum"
+    stated = next((s for s in o.stated_limits if s.sensor == "pressure_bar" and s.kind == "min"), None)
+    if stated:
+        return stated.source_id, stated.value, (f"the {stated.value:g} bar minimum stated in {stated.source_id} "
+                                                "(not in the asset register)")
+    return None, None, "this machine's minimum"
+
+
 def _pressure_below_min(p: EvidencePack, o: Observations) -> tuple[list[str], str]:
     """(evidence IDs, plain statement of the proof) showing pressure is below minimum now.
     Empty IDs if it is not shown.
@@ -161,7 +198,7 @@ def _pressure_below_min(p: EvidencePack, o: Observations) -> tuple[list[str], st
     """
     ids, proof = [], []
     pres = p.sensors.get("pressure_bar")
-    lid, low = _limit(p, "pressure_min_bar")
+    lid, low, low_text = _min_pressure(p, o)
     if pres and pres.status == "below_min":
         ids += [pres.reading_id, pres.limit_id]
         proof.append(f"latest reading {pres.value:g} bar {_when(pres)}, is below this machine's "
@@ -175,25 +212,24 @@ def _pressure_below_min(p: EvidencePack, o: Observations) -> tuple[list[str], st
     gauges = [r for r in _readings(o, "pressure_bar") if low is not None and r.value < low]
     for r in gauges:
         ids += [r.source_id, lid]
-        proof.append(f"an independent reading of {r.value:g} bar ({r.source_id}) is below this machine's "
-                     f"{low:g} bar minimum")
+        proof.append(f"an independent reading of {r.value:g} bar ({r.source_id}) is below {low_text}")
     return _ids(ids), "; ".join(proof)
 
 
-def _below_min_text(p: EvidencePack) -> str:
-    lid, low = _limit(p, "pressure_min_bar")
+def _below_min_text(p: EvidencePack, o: Observations) -> str:
+    lid, low, _ = _min_pressure(p, o)
     return f"below {_limit_text(lid, low, 'bar')}"
 
 
-def _ask_for_pressure(d: Decision, p: EvidencePack, doc: str, condition: str) -> None:
+def _ask_for_pressure(d: Decision, p: EvidencePack, o: Observations, doc: str, condition: str) -> None:
     why = _unusable(p.sensors.get("pressure_bar"))
     if why:
         d.questions.append(f"The latest pressure reading is {why}. Can someone take a fresh or gauge pressure "
-                           f"reading? {doc} requires escalation if it is {_below_min_text(p)} {condition}.")
+                           f"reading? {doc} requires escalation if it is {_below_min_text(p, o)} {condition}.")
 
 
-def _pressure_tripwire(p: EvidencePack, condition: str, action: str) -> str:
-    return f"A fresh or gauge pressure reading {_below_min_text(p)} {condition} -> {action}."
+def _pressure_tripwire(p: EvidencePack, o: Observations, condition: str, action: str) -> str:
+    return f"A fresh or gauge pressure reading {_below_min_text(p, o)} {condition} -> {action}."
 
 
 # ---- rule (a): one function per SOP -------------------------------------------------------
@@ -241,7 +277,10 @@ def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
     # A text confirmation with no number ("handheld agrees with SCADA") corroborates a telemetry reading
     # that is past critical: it confirms that number. With no such reading there is nothing to agree with.
     telemetry_past = bool(vib and vib.status == "above_critical")
-    confirmations = [f.source_id for f in o.independent_confirmation] if telemetry_past else []
+    disputed = _disputed(p, o, "vibration_mm_s")
+    if disputed:
+        d.questions.append(_dispute_question(p, "vibration_mm_s", disputed))
+    confirmations = [f.source_id for f in o.independent_confirmation] if telemetry_past and not disputed else []
     by = [label for label, present in (
         ("a physical sign", signs),
         (f"the incident's vibration alarm plus {len(vib_alarms) - 1} other vibration alarm(s)", repeat),
@@ -255,7 +294,8 @@ def _doc001_vibration(d: Decision, p: EvidencePack, o: Observations) -> None:
             f"corroborated by {' and '.join(by)}.",
             _ids(past_ids, signs, vib_alarms, confirmations)))
     else:
-        ask = ("Can a second source (a handheld meter or a local gauge) confirm it" if telemetry_past else
+        ask = ("Can a second source (a handheld meter or a local gauge) confirm it" if telemetry_past and not disputed
+               else
                f"Can a handheld meter reading confirm it (at or above {_limit_text(lid, crit, 'mm/s')})")
         d.questions.append(
             f"Vibration is at or above this machine's critical limit{limit} ({'; '.join(past_why)}), but nothing "
@@ -271,8 +311,7 @@ def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressur
     how = _coverage("DOC-003", p.machine_type)
     if not how:
         return
-    doc = "DOC-003" + (", applied by analogy: the pump type is not confirmed as centrifugal"
-                       if how == "analogy" else "")
+    doc = "DOC-003" + (f", applied by analogy: {_table()['DOC-003']['analogy_note']}" if how == "analogy" else "")
     if pressure_ids and o.abnormal_sound == "yes":
         d.fired.append(Fired(
             "DOC-003", f"Pressure is below this pump's minimum ({pressure_proof}) and abnormal sound is reported "
@@ -286,29 +325,31 @@ def _doc003_pump_pressure(d: Decision, p: EvidencePack, o: Observations, pressur
     elif not pressure_ids and _unusable(p.sensors.get("pressure_bar")):
         # Pressure cannot be judged: ask for it, and for the noise if that is unknown too.
         if o.abnormal_sound == "yes":
-            _ask_for_pressure(d, p, "DOC-003", "(abnormal sound is already reported)")
-            d.tripwires.append(_pressure_tripwire(p, "with the abnormal sound", f"isolate and escalate ({doc})"))
+            _ask_for_pressure(d, p, o, "DOC-003", "(abnormal sound is already reported)")
+            d.tripwires.append(_pressure_tripwire(p, o, "with the abnormal sound", f"isolate and escalate ({doc})"))
         elif o.abnormal_sound == "unknown":
             d.questions.append("Is there abnormal noise from the pump (e.g. a gravel-like sound)? DOC-003 requires "
-                               f"isolating and escalating if there is and pressure is {_below_min_text(p)}.")
-            _ask_for_pressure(d, p, "DOC-003", "and the pump makes abnormal noise")
-            d.tripwires.append(_pressure_tripwire(p, "with abnormal pump noise", f"isolate and escalate ({doc})"))
+                               f"isolating and escalating if there is and pressure is {_below_min_text(p, o)}.")
+            _ask_for_pressure(d, p, o, "DOC-003", "and the pump makes abnormal noise")
+            d.tripwires.append(_pressure_tripwire(p, o, "with abnormal pump noise", f"isolate and escalate ({doc})"))
 
 
 def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressure_ids: list[str],
                            pressure_proof: str) -> None:
     """A suspected or confirmed hydraulic leak, plus pressure below minimum."""
-    if not _coverage("DOC-004", p.machine_type):
+    how = _coverage("DOC-004", p.machine_type)
+    if not how:
         return
+    analogy = f" (DOC-004 applied by analogy: {_table()['DOC-004']['analogy_note']})" if how == "analogy" else ""
     leak = o.leak in ("suspected", "confirmed")
     if leak and pressure_ids:
         source = f" ({', '.join(_fact_ids(o, 'leak'))})" if _fact_ids(o, "leak") else ""
         d.fired.append(Fired("DOC-004", f"A {o.leak} hydraulic leak{source} with pressure below minimum: "
-                                        f"{pressure_proof}.",
+                                        f"{pressure_proof}.{analogy}",
                              _ids(pressure_ids, _fact_ids(o, "leak"))))
     elif leak:
-        _ask_for_pressure(d, p, "DOC-004", "while the leak is present")
-        d.tripwires.append(_pressure_tripwire(p, "while the leak is present",
+        _ask_for_pressure(d, p, o, "DOC-004", "while the leak is present")
+        d.tripwires.append(_pressure_tripwire(p, o, "while the leak is present",
                                               "pause, safe state, contain, escalate (DOC-004)"))
     elif pressure_ids and o.leak == "unknown":
         d.questions.append("Is there visible or suspected hydraulic leakage? "
@@ -318,9 +359,9 @@ def _doc004_hydraulic_leak(d: Decision, p: EvidencePack, o: Observations, pressu
     elif o.leak == "unknown" and _unusable(p.sensors.get("pressure_bar")):
         # Pressure cannot be judged and the leak is unknown: ask both.
         d.questions.append("Is there visible or suspected hydraulic leakage? DOC-004 requires a safe state and "
-                           f"escalation if there is and pressure is {_below_min_text(p)}.")
-        _ask_for_pressure(d, p, "DOC-004", "and there is a hydraulic leak")
-        d.tripwires.append(_pressure_tripwire(p, "with a hydraulic leak seen or suspected",
+                           f"escalation if there is and pressure is {_below_min_text(p, o)}.")
+        _ask_for_pressure(d, p, o, "DOC-004", "and there is a hydraulic leak")
+        d.tripwires.append(_pressure_tripwire(p, o, "with a hydraulic leak seen or suspected",
                                               "pause, safe state, contain, escalate (DOC-004)"))
 
 
@@ -429,7 +470,18 @@ def _rule_b_uncovered(d: Decision, p: EvidencePack, o: Observations) -> None:
     if not first and not probes:
         return
     # An independent reading confirms telemetry or an alarm; on its own it is only the first source.
-    second = [f.source_id for f in o.physical_signs + o.independent_confirmation]
+    # A text confirmation counts only when no independent reading disputes the telemetry.
+    disputes = {sensor: _disputed(p, o, sensor) for sensor in CRITICAL_SENSORS}
+    disputed_signals = {CRITICAL_SENSORS[sn][0] for sn, r in disputes.items() if r}
+    disputed_here = any(x[0] in disputed_signals for x in first)
+    for sensor, against in disputes.items():
+        if against and CRITICAL_SENSORS[sensor][0] in {x[0] for x in first}:
+            q = _dispute_question(p, sensor, against)
+            if q not in d.questions:
+                d.questions.append(q)
+    second = [f.source_id for f in o.physical_signs]
+    if not disputed_here:
+        second += [f.source_id for f in o.independent_confirmation]
     if first:
         second += [r.source_id for r in o.independent_readings if any(r.source_id in x[1] for x in probes)]
     past = first + probes
@@ -439,9 +491,13 @@ def _rule_b_uncovered(d: Decision, p: EvidencePack, o: Observations) -> None:
             "RULE-B", f"No customer SOP covers this condition; {phrases}; a second source confirms it.",
             _ids(*(x[1] for x in past), second)))
     else:
-        d.questions.append(f"No customer SOP covers this condition and {phrases}. Can a second source "
-                           "(a gauge, a probe, or a physical sign) confirm it?")
-        d.tripwires.append(f"A second source confirms that {phrases} -> safe state and escalate "
+        ask = ("Is there a physical sign, or does a re-check with an independent instrument read at or above "
+               "the limit?" if disputed_here else "Can a second source (a gauge, a probe, or a physical sign) "
+               "confirm it?")
+        d.questions.append(f"No customer SOP covers this condition and {phrases}. {ask}")
+        confirm = ("A physical sign, or a re-check with an independent instrument at or above the limit, confirms"
+                   if disputed_here else "A second source confirms")
+        d.tripwires.append(f"{confirm} that {phrases} -> safe state and escalate "
                            "(no SOP covers this; escalation rule (b)).")
 
 

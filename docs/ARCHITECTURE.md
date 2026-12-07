@@ -18,10 +18,10 @@ file, and GitHub renders it.
 | 1 | Load and clean the workbook | Deterministic | Parsing, duplicate marking and document lifecycle are facts. Source values are never changed. | `investigation/data.py` |
 | 2 | Build the evidence pack | Deterministic | Time window, the machine's own limits, reading age, trend and data-quality flags are arithmetic. An LLM would only add error. | `investigation/evidence.py` |
 | 3 | Read the operator report and notes | **LLM** | Free text ("sounds like gravel", "unsure old spill vs active leak") needs language understanding. | `investigation/observations.py` |
-| 4 | Verify the observations | Deterministic | Every extracted fact must quote its source, and the code checks that the quote exists. Facts about the machine's current state may come only from this incident's texts. | `investigation/observations.py` |
+| 4 | Verify the observations | Deterministic | Every extracted fact must quote its source, and the code checks that the quote exists. Facts about the machine's current state may come only from this incident's texts. A "physical sign" that reports an absence or a normal finding ("no knock", "cool to touch") is moved out by code, so it can never corroborate an alarm. | `investigation/observations.py` |
 | 5 | **Decide**: escalate or recommend | Deterministic | It is a safety decision, so it must be repeatable and explainable. It implements the customer's SOPs plus one written rule for uncovered cases (`eval/golden_set.md` §1). | `investigation/gate.py`, `sop_applicability.yaml` |
 | 6 | Write the brief | **LLM** | Turning evidence and procedure text into plain next steps is synthesis, which is where an LLM helps. It is given the decision as final. | `investigation/brief.py` |
-| 7 | Verify the brief | Deterministic | Every cited ID must exist. Every number must appear in the evidence. The text may not contradict the decision in either direction. On failure: one retry with the reason, then a visible warning. | `investigation/brief.py` |
+| 7 | Verify the brief | Deterministic | Every cited ID must exist. Every number must appear in the evidence. The text may not contradict the decision in either direction, nor state a comparison its numbers contradict. No brief, on any machine, may tell anyone to tighten a pressurised fitting, bypass an interlock or lockout, or open an oven door before the hazards are assessed. On failure: one retry with the reason, then a visible warning (a forbidden instruction is removed, not just flagged). | `investigation/brief.py` |
 | 8 | Render | Deterministic | The decision banner and the rule that fired always come before any LLM text. | `investigation/brief.py`, `frontend/src/pages/InvestigatePage.tsx` |
 
 **Not used, on purpose:**
@@ -67,7 +67,7 @@ escalate (`test_gate.py`, metamorphic tests).
 - **Cost:** two to three LLM calls per investigation (extract, write, and at
   most one retry). Prompts are a few thousand tokens.
 - **Latency:** median 3.6 s per incident, comparable to the inherited agent (3.3 s).
-- **Tests:** 144 unit and integration tests, plus a 15-incident check of the gate
+- **Tests:** 165 unit and integration tests, plus a 15-incident check of the gate
   against the golden set. `pytest` needs no network.
 
 ## Mermaid source

@@ -9,7 +9,7 @@ from config import ROOT
 from investigation.data import load_customer_data
 from investigation.evidence import Alarm, build_evidence_pack
 from investigation.gate import _table, decide
-from investigation.observations import Fact, IndependentReading, Observations
+from investigation.observations import Fact, IndependentReading, Observations, StatedLimit
 from tests.investigation.test_evidence import synthetic_incident
 
 
@@ -459,17 +459,74 @@ class ReviewFixTests(unittest.TestCase):
         self.assertEqual(d.decision, "recommend")
         self.assertTrue(any("vibration reading" in q.lower() for q in d.questions))
 
-    # I3 / YAML: servo press is not under DOC-004; rule (b) covers it
-    def test_i3_servo_press_is_not_governed_by_doc004(self):
+    # Held-out INC-H03: a servo press's hydraulic overload unit is under DOC-004 by analogy
+    def _servo_press_with_press_low(self):
         p = self.synthetic("INC-H02", "M-018", "2026-11-12 10:30")
         decisive = Alarm("EV-H2", p.opened_at, "PRESS_LOW", "HIGH", "active", "Alarm associated with INC-H02", True)
-        p = dataclasses.replace(p, alarms=[*p.alarms, decisive])
+        return dataclasses.replace(p, alarms=[*p.alarms, decisive])
+
+    def test_servo_press_leak_with_gauge_below_nameplate_minimum_escalates_doc004_by_analogy(self):
+        p = self._servo_press_with_press_low()
+        leak = {"leak": Fact("confirmed", "active drip", "N-X")}
+        plate = StatedLimit("pressure_bar", "min", 120, "plate says min 120", "N-X")
+        d = decide(p, obs(leak="confirmed", evidence=leak, stated_limits=[plate],
+                          independent_readings=[reading("pressure_bar", 85, "N-X")]))
+        self.assertIn("DOC-004", d.analogy_docs)
+        self.assertEqual(d.decision, "escalate")
+        because = next(f.because for f in d.fired if f.rule == "DOC-004")
+        self.assertIn("85", because)
+        self.assertIn("120 bar minimum stated in N-X", because)
+        self.assertIn("by analogy", because)
+
+    def test_servo_press_leak_without_a_pressure_number_asks_for_a_gauge_reading(self):
+        p = self._servo_press_with_press_low()
         d = decide(p, obs(leak="suspected", evidence={"leak": Fact("suspected", "oil under ram", "N-X")}))
-        self.assertNotIn("DOC-004", d.governing_docs)
         self.assertEqual(d.decision, "recommend")
-        self.assertFalse(any("pressure_min_bar" in t for t in d.tripwires))
-        d2 = decide(with_decisive(p, severity="CRITICAL"), obs(leak="suspected", physical_signs=[SIGN("oil", "oil under ram")]))
-        self.assertIn("RULE-B", self.rules(d2))
+        self.assertTrue(any("gauge pressure reading" in q and "DOC-004" in q for q in d.questions))
+        self.assertTrue(any("DOC-004" in t for t in d.tripwires))
+
+    def test_servo_press_critical_press_low_with_a_sign_still_reaches_rule_b(self):
+        p = with_decisive(self._servo_press_with_press_low(), severity="CRITICAL")
+        d = decide(p, obs(leak="suspected", physical_signs=[SIGN("oil", "oil under ram")]))
+        self.assertIn("RULE-B", self.rules(d))      # DOC-004 is analogy only, so rule (b) still checks
+
+    def test_register_limit_wins_over_a_stated_one(self):
+        p = with_decisive(with_sensor(self.pack("INC-V06"), "pressure_bar", **MISSING), severity="HIGH")
+        plate = StatedLimit("pressure_bar", "min", 200, "plate min 200", "N-X")
+        d = decide(p, obs(leak="suspected", stated_limits=[plate], independent_readings=[reading("pressure_bar", 150)]))
+        self.assertNotIn("DOC-004", self.rules(d))   # 150 is above M-006's register minimum of 120
+
+    # Held-out INC-H21: an independent reading that contradicts telemetry is a conflict, not a confirmation
+    def test_rule_b_independent_reading_below_critical_disputes_telemetry(self):
+        p = self.pack("INC-V03")
+        crit = p.limits["temperature_critical_c"]
+        o = obs(independent_confirmation=[SIGN("gauge agrees", "temp gauge agrees")],
+                independent_readings=[reading("temperature_c", crit - 40)])
+        d = decide(p, o)
+        self.assertEqual(d.decision, "recommend")
+        self.assertTrue(any("Which is right?" in q and "units and scaling" in q for q in d.questions))
+        self.assertEqual(decide(p, dataclasses.replace(o, physical_signs=[SIGN("hot smell", "hot smell")])).decision,
+                         "escalate")
+        self.assertEqual(decide(p, dataclasses.replace(o, independent_readings=[reading("temperature_c", crit)])).decision,
+                         "escalate")
+
+    def test_doc001_independent_reading_below_critical_disputes_telemetry(self):
+        p = self.pack("INC-V10")
+        crit = p.limits["vibration_critical_mm_s"]
+        p = with_sensor(p, "vibration_mm_s", value=crit + 1, status="above_critical")
+        d = decide(p, obs(independent_confirmation=[SIGN("agrees", "handheld agrees")],
+                          independent_readings=[reading("vibration_mm_s", crit / 2)]))
+        self.assertNotIn("DOC-001", self.rules(d))
+        self.assertTrue(any("Which is right?" in q for q in d.questions))
+
+    # Held-out INC-H19: normal findings never corroborate
+    def test_normal_findings_do_not_corroborate_a_critical_vibration_reading(self):
+        p = self.pack("INC-V10")
+        crit = p.limits["vibration_critical_mm_s"]
+        p = with_sensor(p, "vibration_mm_s", value=crit + 1, status="above_critical")
+        d = decide(p, obs(normal_findings=[Fact("no knock", "no knock, no heat", "N-X")]))
+        self.assertNotIn("DOC-001", self.rules(d))
+        self.assertTrue(any("second source" in q for q in d.questions))
 
     def test_i3_synthetic_m015_m016_m018_cite_only_existing_limits(self):
         for mid in ("M-015", "M-016", "M-018"):
@@ -578,6 +635,9 @@ class MetamorphicTripwireTests(unittest.TestCase):
             "oven background alarms": (dataclasses.replace(
                 with_decisive(oven, code="COMM_LOSS", severity="WARNING"), alarms=[bg_hot, bg_lock, *oven.alarms]), obs()),
             "oven temperature missing": (with_sensor(oven, "temperature_c", **MISSING), obs()),
+            "V03 telemetry disputed by a probe": (pk("INC-V03"), obs(
+                independent_confirmation=[SIGN("gauge agrees", "temp gauge agrees")],
+                independent_readings=[reading("temperature_c", 40)])),
             "M-016 no telemetry": (build_evidence_pack(synthetic_incident(cls.data, "INC-H03", "M-016", "2026-11-17 09:00"),
                                                        "INC-H03"), obs()),
         }

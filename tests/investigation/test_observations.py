@@ -151,3 +151,55 @@ class ObservationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PolarityAndStatedLimitTests(unittest.TestCase):
+    """Held-out INC-H19 / H21 / H03: normal findings are not signs; limits quoted in a note are kept."""
+
+    def test_negated_or_normal_sign_moves_to_normal_findings(self):
+        pack = _pack_with("One vibration alarm; sounds normal.",
+                          [("N-1", "no knock, no heat, mounts tight, relief quiet. arm cool to touch. grinding at gearbox")])
+        reply = json.dumps({"physical_signs": [
+            {"value": "no knock", "quote": "no knock, no heat", "source_id": "N-1"},
+            {"value": "cool", "quote": "arm cool to touch", "source_id": "N-1"},
+            {"value": "grinding", "quote": "grinding at gearbox", "source_id": "N-1"}]})
+        o = extract_observations(pack, StubLLM([reply]))
+        self.assertEqual([f.value for f in o.physical_signs], ["grinding"])
+        self.assertEqual(len(o.normal_findings), 2)
+
+    def test_absence_of_a_fault_word_that_is_itself_a_fault_is_kept(self):
+        pack = _pack_with("No coolant flow at the nozzle.")
+        reply = json.dumps({"physical_signs": [{"value": "no flow", "quote": "No coolant flow", "source_id": "OPERATOR"}]})
+        self.assertEqual(len(extract_observations(pack, StubLLM([reply])).physical_signs), 1)
+
+    def test_stated_limit_kept_only_with_its_number_in_the_quote(self):
+        pack = _pack_with("Press faulted.", [("N-1", "unit gauge 85 bar, plate says min 120. drip tray placed.")])
+        good = {"sensor": "pressure", "kind": "min", "value": 120, "quote": "plate says min 120", "source_id": "N-1"}
+        bad = {"sensor": "pressure", "kind": "min", "value": 150, "quote": "plate says min 120", "source_id": "N-1"}
+        o = extract_observations(pack, StubLLM([json.dumps({"stated_limits": [good, bad]})]))
+        self.assertEqual([(x.sensor, x.kind, x.value) for x in o.stated_limits], [("pressure_bar", "min", 120.0)])
+
+
+class SmallModelCitationTests(unittest.TestCase):
+    """A local 3B model found the right facts but cited them as "N-015, <time>" or a bare timestamp, with the
+    "[id, time]" prefix inside the quote. The format is repaired; the quote must still be verbatim."""
+
+    def test_prefixed_quote_and_id_with_timestamp_are_repaired(self):
+        pack = _pack_with("Pressure alarm.", [("N-015", "relief lifted twice. unit isolated / LOTO applied")])
+        reply = json.dumps({"physical_signs": [{"value": "relief lifted", "source_id": "N-015, 2026-11-15 03:20:00",
+                                                "quote": "[N-015, 2026-11-15 03:20:00] relief lifted twice."}]})
+        o = extract_observations(pack, StubLLM([reply]))
+        self.assertEqual([(f.source_id, f.quote) for f in o.physical_signs], [("N-015", "relief lifted twice.")])
+
+    def test_unknown_id_is_attributed_to_the_single_source_containing_the_quote(self):
+        pack = _pack_with("Pump sounds like gravel; flow is intermittent.")
+        reply = json.dumps({"abnormal_sound": {"value": "yes", "quote": "Pump sounds like gravel",
+                                               "source_id": "2022-10-24 09:30:00"}})
+        o = extract_observations(pack, StubLLM([reply]))
+        self.assertEqual((o.abnormal_sound, o.evidence["abnormal_sound"].source_id), ("yes", "OPERATOR"))
+
+    def test_quote_not_in_any_allowed_source_is_still_dropped(self):
+        pack = _pack_with("Alarm.", [("N-9", "minor leak? wipe + recheck", False)])   # history, not incident
+        reply = json.dumps({"leak": {"value": "suspected", "quote": "minor leak?", "source_id": "N-9, 2026-10-05"}})
+        self.assertEqual(extract_observations(pack, StubLLM([reply])).leak, "unknown")
+

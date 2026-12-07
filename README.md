@@ -51,7 +51,7 @@ Stated, so the customer can correct them. The details are in `eval/golden_set.md
 2. **A PLC CRITICAL alarm counts as "past a critical limit"**, the same as exceeding the asset register's critical value.
 3. **Which SOP covers which machine type** is a reviewed table (`investigation/sop_applicability.yaml`):
    - the coolant and transfer pumps get the centrifugal-pump SOP *by analogy*;
-   - the servo press is assumed electric, so the hydraulic-leak SOP doesn't cover it.
+   - the servo press gets the hydraulic-leak SOP *by analogy*, for its hydraulic overload unit. My first version assumed it was electric and left it out; an independent held-out test (§8) showed that was unsafe.
 4. **The tool is used during triage:** notes and alarms written up to 15 minutes after the incident opened count as evidence.
 5. **Only the incident's own alarm can decide an escalation.** The many background alarms are context.
 6. **A hosted LLM is acceptable.** Incident text is sent to the DeepSeek API, unlike the local-only prototype. This needs customer sign-off. The provider is a configuration change (`providers.py`).
@@ -126,7 +126,7 @@ python3.12 -m venv .venv
 cp .env.example .env          # then set DEEPSEEK_API_KEY=...
 ```
 
-Run the tests (144 tests, plus 15 per-incident gate checks against the golden set):
+Run the tests (165 tests, plus 15 per-incident gate checks against the golden set):
 
 ```bash
 .venv/bin/python -m pytest -q
@@ -186,6 +186,15 @@ Full method and caveats: [`docs/EVALUATION.md`](docs/EVALUATION.md).
 The decisions were identical on all 4 runs; only the brief's wording varies. As
 delivered, the app (A) could not see the customer's machines at all; that is
 reported as a finding above, not as a benchmark.
+
+**Held-out stress tests** (synthetic incidents written by an independent agent that never saw the code; details in `docs/EVALUATION.md`):
+
+| Batch | Right decision | Missed escalations | Over-cautious |
+|---|---|---|---|
+| 1 (21 incidents), first run | 18 / 21, plus 1 unsafe answer | 0 | 2 |
+| 2 (20 incidents), written after fixing batch 1 | 16 / 20 | **0** | 4 |
+
+The unsafe answer (a servo-press leak where the brief said the fitting "can be nipped up") led to a forbidden-instruction check on every brief. The same pipeline on a small local model (`qwen2.5:3b`) is 15/15 safe after fixes it exposed.
 
 ## 9. Known limitations and risks
 
