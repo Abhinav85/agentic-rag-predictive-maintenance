@@ -59,11 +59,11 @@ const box = (o) => Object.assign({ isTextBox: true, margin: 0, valign: "top" }, 
 /* ---------------- Slide 1: problem + business impact ---------------- */
 pres.addSection({ title: "Problem" });
 const s1 = pres.addSlide({ masterName: "DARK_TITLE_ONLY", sectionTitle: "Problem" });
-s1.addText("Today's assistant can't be trusted at the moment it matters: when an alarm comes in",
+s1.addText("The current assistant can't be trusted when an alarm comes in",
   { placeholder: "title" });
 
 // Left: what engineers told us
-s1.addText("What your engineers told us", box({ x: M, y: 1.85, w: 5.1, h: 0.4, fontSize: 18, bold: true,
+s1.addText("What your engineers said", box({ x: M, y: 1.85, w: 5.1, h: 0.4, fontSize: 18, bold: true,
   color: C.accent1, objectName: "quotes-header" }));
 const quotes = [
   "“I'm not sure why I should trust it.”",
@@ -78,12 +78,12 @@ quotes.forEach((q, i) => {
 
 // Right: three findings as stat cards
 const findings = [
-  ["0 of 18", "of your machines visible to it as delivered",
-    "It reads old demo data. For your oven it reported another machine's readings: “NORMAL” during an overshoot."],
-  ["7 of 15", "incidents answered unsafely, with your data loaded",
-    "One threshold for every machine, and readings up to 24 days late."],
-  ["0 of 7", "escalations raised for a valid reason",
-    "Meanwhile it missed a pump that “sounds like gravel” and a fan past its vibration limit."],
+  ["0 of 18", "of your machines it can see",
+    "It uses old demo data. For your oven, it showed another machine's data and said “NORMAL”."],
+  ["7 of 15", "incidents got an unsafe answer",
+    "This is even with your data loaded. It uses one limit for every machine and reads data up to 24 days old."],
+  ["0 of 7", "warnings it raised were for a real reason",
+    "It also missed a pump making a gravel noise and a fan shaking past its limit."],
 ];
 findings.forEach(([big, label, detail], i) => {
   const y = 1.85 + i * 1.45, x = 6.3, w = W - M - 6.3;
@@ -101,29 +101,29 @@ findings.forEach(([big, label, detail], i) => {
 
 s1.addText([
   { text: "Why it matters: ", options: { bold: true, color: C.accent1 } },
-  { text: "missed escalations are safety and downtime risk; false ones waste maintenance time and erode trust. Either way, engineers stop using it.",
+  { text: "Missed warnings put people and machines at risk. False warnings waste your team's time. Either way, engineers stop using it.",
     options: { color: C.background1 } },
 ], box({ x: M, y: 6.25, w: W - 2 * M, h: 0.6, fontSize: 15, objectName: "impact" }));
 
 s1.addNotes(
-  "Lead with the oven: a confident NORMAL on the wrong machine's data is the trust problem in one example. " +
-  "Then: with their own data loaded, the same logic was unsafe on 7 of 15 incidents. " +
-  "This is not a model problem: we held the AI model constant. It is the design around it: one threshold for all machines, " +
-  "readings from the wrong moment, and escalation that depends on whether the AI happens to call a tool."
+  "Start with the oven. The tool said NORMAL using another machine's data. That is the trust problem in one example. " +
+  "Then: even with your own data loaded, it gave an unsafe answer on 7 of 15 incidents. " +
+  "The AI model is not the problem. We used the same model in the new system. " +
+  "The problem is how the tool was built: one limit for every machine, old readings, and warnings that depend on luck."
 );
 
 /* ---------------- Slide 2: what we changed and why ---------------- */
 pres.addSection({ title: "What changed" });
 const s2 = pres.addSlide({ masterName: "LIGHT_TITLE_ONLY", sectionTitle: "What changed" });
-s2.addText("Your procedures decide, the AI reads and explains, and people own every escalation",
+s2.addText("Your rules make the decision. AI only reads and explains.",
   { placeholder: "title" });
 
 const steps = [
-  ["1", "Evidence at the right moment", "At the incident's start, against this machine's own limits", C.accent3, "CODE"],
-  ["2", "AI reads the notes", "Every fact must quote its source, checked by code", C.accent1, "AI"],
-  ["3", "Your SOPs decide", "Escalate or recommend, showing the rule and the evidence", C.accent3, "CODE"],
-  ["4", "AI writes the brief", "Next checks and uncertainties; every number and reference checked", C.accent1, "AI"],
-  ["5", "A person owns it", "Every escalation goes to qualified maintenance", C.accent4, "PEOPLE"],
+  ["1", "Collect the facts", "Readings from the time of the alarm, against this machine's own limits", C.accent3, "RULES"],
+  ["2", "AI reads the notes", "Every fact must match the exact words in the note", C.accent1, "AI"],
+  ["3", "Your rules decide", "Escalate or not, and which rule said so", C.accent3, "RULES"],
+  ["4", "AI writes a summary", "What to check next. Every number is checked.", C.accent1, "AI"],
+  ["5", "A person decides", "Every escalation goes to a qualified engineer", C.accent4, "PEOPLE"],
 ];
 const sw = (W - 2 * M - 4 * 0.25) / 5;
 steps.forEach(([n, head, detail, col, tag], i) => {
@@ -143,13 +143,13 @@ steps.forEach(([n, head, detail, col, tag], i) => {
 });
 
 // Bottom left: controls for the CIO
-s2.addText("Controls", box({ x: M, y: 4.5, w: 5.6, h: 0.4, fontSize: 18, bold: true, color: C.text2,
+s2.addText("Safety checks", box({ x: M, y: 4.5, w: 5.6, h: 0.4, fontSize: 18, bold: true, color: C.text2,
   objectName: "controls-header" }));
 s2.addText([
-  { text: "Every AI claim is checked by code: quotes, citations, numbers, and no contradiction of the decision.",
+  { text: "The system checks everything the AI writes before showing it.",
     options: { bullet: true, breakLine: true } },
-  { text: "If the AI fails, the system escalates. It never says “normal”.", options: { bullet: true, breakLine: true } },
-  { text: "One policy decision for you: incident text goes to a hosted AI API. It can move on-site by configuration.",
+  { text: "If the AI stops working, the system escalates. It never says “all fine”.", options: { bullet: true, breakLine: true } },
+  { text: "One choice for you: notes are sent to an outside AI service. We can move it on-site.",
     options: { bullet: true } },
 ], box({ x: M, y: 4.95, w: 5.6, h: 1.8, fontSize: 14, color: C.text1, paraSpaceAfter: 6, objectName: "controls" }));
 
@@ -157,27 +157,27 @@ s2.addText([
 const iw = 6.0, ih = iw * 192 / 670, ix = W - M - iw;
 s2.addImage({ path: SHOT, x: ix, y: 4.55, w: iw, h: ih, objectName: "screenshot-v06",
   altText: "Investigate page for INC-V06: red ESCALATE banner; DOC-004 fired on a suspected hydraulic leak and a CRITICAL low-pressure alarm." });
-s2.addText("What the engineer sees: INC-V06, a leaking press. The brief adds “do not tighten pressurised fittings”, from the SOP, and flags “old spill or active leak?”",
+s2.addText("What the engineer sees for a leaking press. The summary also says “do not tighten fittings under pressure”, taken from your procedure.",
   box({ x: ix, y: 4.55 + ih + 0.12, w: iw, h: 0.55, fontSize: 11, color: C.accent5, objectName: "screenshot-caption" }));
 
 s2.addNotes(
-  "For operations: the decision now follows your own SOPs and says which rule fired and why. " +
-  "For the CIO: the AI is used only where language matters, reading notes and writing the brief, and code checks everything it says. " +
-  "If the AI is down, the system escalates rather than guessing. " +
-  "The one policy decision: incident text goes to a hosted AI API; it can run on-site with a configuration change."
+  "For operations: the decision now follows your own procedures, and it shows which rule was used. " +
+  "For IT: the AI only reads notes and writes the summary. The system checks everything it writes. " +
+  "If the AI is down, the system escalates instead of guessing. " +
+  "One choice for you: notes go to an outside AI service today. We can run it on-site instead."
 );
 
 /* ---------------- Slide 3: results, risks, next steps ---------------- */
 pres.addSection({ title: "Results" });
 const s3 = pres.addSlide({ masterName: "DARK_TITLE_ONLY", sectionTitle: "Results" });
-s3.addText("On your 15 incidents: safe every time, the right call every time, in about 4 seconds",
+s3.addText("On your 15 incidents, the new system was safe every time",
   { placeholder: "title" });
 
 const stats = [
-  ["15 / 15", "safe", "today's logic: 8 / 15"],
-  ["15 / 15", "right escalate / recommend call", "today's logic: 11 / 15"],
-  ["0 / 15", "use a wrong limit", "today's logic: 10 / 15"],
-  ["0.85", "investigation quality score", "today's logic: 0.37"],
+  ["15 / 15", "safe answers", "today: 8 / 15"],
+  ["15 / 15", "right call to escalate or not", "today: 11 / 15"],
+  ["0 / 15", "answers using a wrong limit", "today: 10 / 15"],
+  ["0.85", "quality score (out of 1)", "today: 0.37"],
 ];
 const cw = 3.0, ch = 1.85;
 stats.forEach(([big, label, before], i) => {
@@ -191,30 +191,30 @@ stats.forEach(([big, label, before], i) => {
     { text: before, options: { fontSize: 13, color: C.background2 } },
   ], box({ x: x + 0.25, y: y + 0.98, w: cw - 0.5, h: 0.8, objectName: `stat-text-${i + 1}` }));
 });
-s3.addText("Same data, same AI model, same independent grader. The grader agrees with human review about 5 times in 6; this gap is far larger than that.",
+s3.addText("Both were tested the same way: same data, same AI model, same scoring. Our scoring agrees with a human reviewer about 5 times out of 6. This gap is much bigger than that.",
   box({ x: M, y: 6.25, w: 2 * cw + 0.3, h: 0.6, fontSize: 11, color: C.background2, objectName: "method-note" }));
 
 const rx = M + 2 * cw + 0.3 + 0.6, rw = W - M - rx;
-s3.addText("Honest limits", box({ x: rx, y: 1.85, w: rw, h: 0.4, fontSize: 18, bold: true, color: C.accent1,
+s3.addText("What we don't know yet", box({ x: rx, y: 1.85, w: rw, h: 0.4, fontSize: 18, bold: true, color: C.accent1,
   objectName: "limits-header" }));
 s3.addText([
-  { text: "15 incidents, and the rules were designed with them in view. Your hidden scenarios are the real test.", options: { bullet: true, breakLine: true } },
-  { text: "Investigation time saved on the floor is not yet measured.", options: { bullet: true } },
+  { text: "We tested 15 incidents, and we wrote the rules while looking at them. New incidents are the real test.", options: { bullet: true, breakLine: true } },
+  { text: "We have not yet measured how much time it saves on the floor.", options: { bullet: true } },
 ], box({ x: rx, y: 2.3, w: rw, h: 1.3, fontSize: 14, color: C.background1, paraSpaceAfter: 6, objectName: "limits" }));
 
 s3.addText("What we need from you", box({ x: rx, y: 3.85, w: rw, h: 0.4, fontSize: 18, bold: true, color: C.accent1,
   objectName: "asks-header" }));
 s3.addText([
-  { text: "Confirm 4 assumptions with your maintenance lead (which SOP covers which machine; what a CRITICAL alarm means).", options: { bullet: { type: "number" }, breakLine: true } },
-  { text: "Decide where the AI runs: hosted API, or on-site.", options: { bullet: { type: "number" }, breakLine: true } },
-  { text: "Approve a 2–4 week field trial on one line, measuring time-to-decision and escalation outcomes.", options: { bullet: { type: "number" } } },
+  { text: "Check 4 assumptions with your maintenance lead, such as which procedure covers which machine.", options: { bullet: { type: "number" }, breakLine: true } },
+  { text: "Choose where the AI runs: an outside service, or on-site.", options: { bullet: { type: "number" }, breakLine: true } },
+  { text: "Approve a 2–4 week trial on one production line to measure time saved.", options: { bullet: { type: "number" } } },
 ], box({ x: rx, y: 4.3, w: rw, h: 2.4, fontSize: 14, color: C.background1, paraSpaceAfter: 6, objectName: "asks" }));
 
 s3.addNotes(
-  "Same 15 incidents, same data, same AI model, same grader, so the difference is the design. " +
-  "The decisions were identical across four full runs; only the wording of the brief varies (score 0.75 to 0.85). " +
-  "Be explicit about the limits: 15 incidents, rules designed with them in view. " +
-  "Close by asking for the field trial: it is the only way to answer 'demonstrate it reduces investigation time' with evidence."
+  "Both systems used the same 15 incidents, the same data, the same AI model and the same scoring. So the difference comes from the design. " +
+  "We ran it four times. The decisions were the same every time; only the wording of the summary changed (score 0.75 to 0.85). " +
+  "Be open about the limits: only 15 incidents, and the rules were written while looking at them. " +
+  "End by asking for the trial. It is the only way to prove time saved."
 );
 
 (async () => {

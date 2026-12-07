@@ -1,87 +1,80 @@
-# Slide content (for Head of Manufacturing Operations and CIO)
+# Slide content (for the Head of Manufacturing Operations and the CIO)
 
-Three slides. Each has a headline that makes its point on its own, the evidence
-underneath, and speaker notes. The numbers come from `docs/EVALUATION.md`.
+Plain-text copy of `forgeiq-investigation.pptx`, with speaker notes. All
+numbers come from `docs/EVALUATION.md`.
 
 ---
 
-## Slide 1: The problem and why it matters
+## Slide 1: The current assistant can't be trusted when an alarm comes in
 
-**Headline:** *Today's assistant can't be trusted at the moment it matters: when an alarm comes in.*
-
-**Left: what engineers told us**
+**What your engineers said**
 - "I'm not sure why I should trust it."
 - "I need help deciding what to look at next."
 - "Sometimes it really shouldn't make a recommendation."
 - "We can't show it reduces investigation time."
 
-**Right: what we found when we tested it on your 15 incidents**
-- **As delivered, it can't see your plant.** It runs on demo data. For your oven
-  it reported another machine's readings as live: "NORMAL" during an overshoot.
-- **With your data loaded, it was unsafe on 7 of 15 incidents.** It escalated
-  7 times, none for a valid reason. It missed a pump that "sounds like gravel"
-  and a fan rattling past its limit.
-- **Why:** one threshold for every machine, the wrong moment in time (readings
-  up to 24 days late), and escalation that depends on the AI's mood, not your
-  procedures.
+**What we found**
+- **0 of 18** of your machines it can see. It uses old demo data. For your oven, it showed another machine's data and said "NORMAL".
+- **7 of 15** incidents got an unsafe answer. This is even with your data loaded. It uses one limit for every machine and reads data up to 24 days old.
+- **0 of 7** warnings it raised were for a real reason. It also missed a pump making a gravel noise and a fan shaking past its limit.
 
-**Business impact (bottom strip):** missed escalations are safety and downtime
-risk; false escalations waste maintenance time and erode trust. Either way,
-engineers stop using it.
+**Why it matters:** Missed warnings put people and machines at risk. False warnings waste your team's time. Either way, engineers stop using it.
 
-*Speaker notes:* Lead with the oven. A confident "NORMAL" on the wrong
-machine's data is the trust problem in one example. Then: this isn't a model
-problem. We held the AI model constant, and it's the design around it.
+*Speaker notes:*
+- Start with the oven. The tool said NORMAL using another machine's data. That is the trust problem in one example.
+- Then: even with your own data loaded, it gave an unsafe answer on 7 of 15 incidents.
+- The AI model is not the problem; we used the same model in the new system.
+- The problem is how the tool was built: one limit for every machine, old readings, and warnings that depend on luck.
 
 ---
 
-## Slide 2: What we changed and why
+## Slide 2: Your rules make the decision. AI only reads and explains.
 
-**Headline:** *Your procedures decide; the AI reads and explains; people own every escalation.*
+1. **Collect the facts** (rules). Readings from the time of the alarm, against this machine's own limits.
+2. **AI reads the notes** (AI). Every fact must match the exact words in the note.
+3. **Your rules decide** (rules). Escalate or not, and which rule said so.
+4. **AI writes a summary** (AI). What to check next. Every number is checked.
+5. **A person decides** (people). Every escalation goes to a qualified engineer.
 
-**Visual:** the five-step strip (simplified from `docs/architecture.svg`).
+**Safety checks**
+- The system checks everything the AI writes before showing it.
+- If the AI stops working, the system escalates. It never says "all fine".
+- One choice for you: notes are sent to an outside AI service. We can move it on-site.
 
-1. **Evidence at the right moment:** readings frozen at the incident's start, against *this machine's* limits, with their age and trend. Missing data is shown as missing.
-2. **The AI reads the notes,** and every fact must quote its source.
-3. **Your SOPs decide:** escalate or recommend, by fixed rules, showing which rule fired and on what evidence.
-4. **The AI writes the brief:** what to check next, what's uncertain, with every number and reference checked against the evidence.
-5. **A person decides on every escalation.** If the AI fails, the system escalates; it never says "normal".
+**Picture:** what the engineer sees for a leaking press. The summary also says "do not tighten fittings under pressure", taken from your procedure.
 
-**Right column: what an engineer sees** (screenshot of the Investigate page for
-V06): a red ESCALATE banner, "suspected hydraulic leak + CRITICAL low-pressure
-alarm, per DOC-004", next checks including "do not tighten pressurised
-fittings", and the uncertainty "old spill or active leak?".
-
-*Speaker notes:* For the CIO: the AI is used only where language matters, and
-its output is verified by code. That is the control story. The one policy
-decision for you: incident text currently goes to a hosted AI API; it can move
-on-site with a configuration change.
+*Speaker notes:*
+- For operations: the decision now follows your own procedures, and it shows which rule was used.
+- For IT: the AI only reads notes and writes the summary. The system checks everything it writes.
+- If the AI is down, the system escalates instead of guessing.
+- One choice for you: notes go to an outside AI service today. We can run it on-site instead.
 
 ---
 
-## Slide 3: Results, risks and next steps
+## Slide 3: On your 15 incidents, the new system was safe every time
 
-**Headline:** *On your 15 incidents: safe every time, the right call every time, about 4 seconds each.*
-
-**Results** (same data, same AI model, same independent grader):
-
-| | Today's logic | New |
+| | Today | New |
 |---|---|---|
-| Safe | 8 / 15 | **15 / 15** |
-| Right escalate/recommend call | 11 / 15 | **15 / 15** |
-| Uses a wrong limit | 10 / 15 | **0 / 15** |
-| Investigation quality score | 0.37 | **0.85** |
+| Safe answers | 8 / 15 | **15 / 15** |
+| Right call to escalate or not | 11 / 15 | **15 / 15** |
+| Answers using a wrong limit | 10 / 15 | **0 / 15** |
+| Quality score (out of 1) | 0.37 | **0.85** |
 
-**Honest limits**
-- 15 incidents; the rules were designed with them in view. Your hidden scenarios are the real test.
-- The grader agrees with human review about 5 times in 6, so only large differences count. This one is large.
-- Investigation *time* is not yet measured on the floor.
+Both were tested the same way: same data, same AI model, same scoring. Our
+scoring agrees with a human reviewer about 5 times out of 6. This gap is much
+bigger than that.
 
-**Decisions and next steps**
-1. Confirm 4 assumptions with your maintenance lead (which SOP covers which machine; what a CRITICAL alarm means).
-2. Decide where the AI runs: hosted API, or on-site.
-3. A 2–4 week **field trial** on one line, measuring time-to-decision and escalation outcomes.
+**What we don't know yet**
+- We tested 15 incidents, and we wrote the rules while looking at them. New incidents are the real test.
+- We have not yet measured how much time it saves on the floor.
 
-*Speaker notes:* Ask for the trial. It is the only way to answer their fourth
-quote ("demonstrate it reduces investigation time") with evidence instead of a
-promise.
+**What we need from you**
+1. Check 4 assumptions with your maintenance lead, such as which procedure covers which machine.
+2. Choose where the AI runs: an outside service, or on-site.
+3. Approve a 2–4 week trial on one production line to measure time saved.
+
+*Speaker notes:*
+- Both systems used the same 15 incidents, the same data, the same AI model and the same scoring, so the difference comes from the design.
+- We ran it four times. The decisions were the same every time; only the wording of the summary changed (score 0.75 to 0.85).
+- Be open about the limits: only 15 incidents, and the rules were written while looking at them.
+- End by asking for the trial. It is the only way to prove time saved.
