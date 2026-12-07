@@ -7,16 +7,14 @@ numbers come from `docs/EVALUATION.md`.
 
 ## Slide 1: The current assistant can't be trusted when an alarm comes in
 
-**What your engineers said**
-- "I'm not sure why I should trust it."
-- "I need help deciding what to look at next."
-- "Sometimes it really shouldn't make a recommendation."
-- "We can't show it reduces investigation time."
+Four rows. Each engineer quote sits next to the finding that answers it.
 
-**What we found**
-- **0 of 18** of your machines it can see. It uses old demo data. For your oven, it showed another machine's data and said "NORMAL".
-- **7 of 15** incidents got an unsafe answer. This is even with your data loaded. It uses one limit for every machine and reads data up to 24 days old.
-- **0 of 7** warnings it raised were for a real reason. It also missed a pump making a gravel noise and a fan shaking past its limit.
+| What your engineers said | What we found when we tested it |
+|---|---|
+| "I'm not sure why I should trust it." | **0 of 18** of your machines it can see. It uses old demo data. For your oven, it showed another machine's data and said "NORMAL". |
+| "I need help deciding what to look at next." | **15 of 15** answers used readings from the wrong time. Even with your data loaded, it read data from after the alarm, up to 24 days later. |
+| "Sometimes it really shouldn't make a recommendation." | **0 of 7** warnings it raised were for a real reason. It missed 2 incidents that needed one. 7 of 15 answers were unsafe. |
+| "We can't show it reduces investigation time." | **2** test questions were all it had. There was no way to check if answers were right, or if they saved time. |
 
 **Why it matters:** Missed warnings put people and machines at risk. False warnings waste your team's time. Either way, engineers stop using it.
 

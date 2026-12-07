@@ -62,40 +62,37 @@ const s1 = pres.addSlide({ masterName: "DARK_TITLE_ONLY", sectionTitle: "Problem
 s1.addText("The current assistant can't be trusted when an alarm comes in",
   { placeholder: "title" });
 
-// Left: what engineers told us
-s1.addText("What your engineers said", box({ x: M, y: 1.85, w: 5.1, h: 0.4, fontSize: 18, bold: true,
+// Four rows: each engineer quote next to the finding that answers it.
+s1.addText("What your engineers said", box({ x: M, y: 1.6, w: 4.6, h: 0.4, fontSize: 16, bold: true,
   color: C.accent1, objectName: "quotes-header" }));
-const quotes = [
-  "“I'm not sure why I should trust it.”",
-  "“I need help deciding what to look at next.”",
-  "“Sometimes it really shouldn't make a recommendation.”",
-  "“We can't show it reduces investigation time.”",
+s1.addText("What we found when we tested it", box({ x: 5.6, y: 1.6, w: W - M - 5.6, h: 0.4, fontSize: 16, bold: true,
+  color: C.accent1, objectName: "findings-header" }));
+const rows = [
+  ["\u201CI'm not sure why I should trust it.\u201D",
+    "0 of 18", "of your machines it can see",
+    "It uses old demo data. For your oven, it showed another machine's data and said \u201CNORMAL\u201D."],
+  ["\u201CI need help deciding what to look at next.\u201D",
+    "15 of 15", "answers used readings from the wrong time",
+    "Even with your data loaded, it read data from after the alarm, up to 24 days later."],
+  ["\u201CSometimes it really shouldn't make a recommendation.\u201D",
+    "0 of 7", "warnings it raised were for a real reason",
+    "It missed 2 incidents that needed one. 7 of 15 answers were unsafe."],
+  ["\u201CWe can't show it reduces investigation time.\u201D",
+    "2", "test questions were all it had",
+    "There was no way to check if answers were right, or if they saved time."],
 ];
-quotes.forEach((q, i) => {
-  s1.addText(q, box({ x: M, y: 2.4 + i * 0.85, w: 5.1, h: 0.75, fontSize: 17, italic: true,
+rows.forEach(([quote, big, label, detail], i) => {
+  const y = 2.1 + i * 1.02, h = 0.9, cx = 5.6, cw = W - M - cx;
+  s1.addText(quote, box({ x: M, y, w: 4.6, h, fontSize: 16, italic: true, valign: "middle",
     color: C.background1, objectName: `quote-${i + 1}` }));
-});
-
-// Right: three findings as stat cards
-const findings = [
-  ["0 of 18", "of your machines it can see",
-    "It uses old demo data. For your oven, it showed another machine's data and said “NORMAL”."],
-  ["7 of 15", "incidents got an unsafe answer",
-    "This is even with your data loaded. It uses one limit for every machine and reads data up to 24 days old."],
-  ["0 of 7", "warnings it raised were for a real reason",
-    "It also missed a pump making a gravel noise and a fan shaking past its limit."],
-];
-findings.forEach(([big, label, detail], i) => {
-  const y = 1.85 + i * 1.45, x = 6.3, w = W - M - 6.3;
-  s1.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h: 1.3, rectRadius: 0.08,
+  s1.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: cx, y, w: cw, h, rectRadius: 0.08,
     fill: { color: C.accent6 }, line: { type: "none" }, objectName: `finding-card-${i + 1}` });
-  s1.addText(big, box({ x: x + 0.3, y: y + 0.15, w: 1.9, h: 1.0, fontSize: 36, bold: true,
-    fontFace: THEME.headFontFace, color: C.accent2 === undefined ? C.accent1 : C.accent1, valign: "middle",
-    objectName: `finding-num-${i + 1}` }));
+  s1.addText(big, box({ x: cx + 0.25, y, w: 1.55, h, fontSize: 28, bold: true, valign: "middle",
+    fontFace: THEME.headFontFace, color: C.accent1, objectName: `finding-num-${i + 1}` }));
   s1.addText([
-    { text: label, options: { bold: true, fontSize: 16, color: C.background1, breakLine: true } },
-    { text: detail, options: { fontSize: 14, color: C.background2 } },
-  ], box({ x: x + 2.35, y: y + 0.1, w: w - 2.6, h: 1.1, valign: "middle", paraSpaceAfter: 4,
+    { text: label, options: { bold: true, fontSize: 14, color: C.background1, breakLine: true } },
+    { text: detail, options: { fontSize: 12, color: C.background2 } },
+  ], box({ x: cx + 1.9, y, w: cw - 2.1, h, valign: "middle", paraSpaceAfter: 2,
     objectName: `finding-text-${i + 1}` }));
 });
 
@@ -103,7 +100,7 @@ s1.addText([
   { text: "Why it matters: ", options: { bold: true, color: C.accent1 } },
   { text: "Missed warnings put people and machines at risk. False warnings waste your team's time. Either way, engineers stop using it.",
     options: { color: C.background1 } },
-], box({ x: M, y: 6.25, w: W - 2 * M, h: 0.6, fontSize: 15, objectName: "impact" }));
+], box({ x: M, y: 6.3, w: W - 2 * M, h: 0.5, fontSize: 15, objectName: "impact" }));
 
 s1.addNotes(
   "Start with the oven. The tool said NORMAL using another machine's data. That is the trust problem in one example. " +
